@@ -4,6 +4,10 @@ use meon::span::Span;
 mod u8_grammar {
     use super::*;
 
+    pub struct Heading {
+        pub level: u8,
+    }
+
     define_parser!(U8 {
         sep = b' ', eol = b'\n', tab = b'\t', escape = b'\\';
         limits {
@@ -11,13 +15,20 @@ mod u8_grammar {
             max_nest = 2;
         }
         inline {
-            on_trigger(b'*') {
+            on_trigger(b'*', b'`') {
                 symmetric b'*' {
                     parse_inside = true;
                     1 => italics [10];
                 }
+                symmetric b'`' {
+                    parse_inside = false;
+                    1 => codes [10];
+                }
             }
             fallback => texts [10];
+        }
+        lines {
+            line(b'#', max = 6) |n|: Heading { level: n } => headings [10];
         }
         blocks { fallback => paragraphs [10]; }
     });
@@ -50,6 +61,56 @@ mod u8_grammar {
         let src = vec![b'a'; 256];
         let c = U8Parser::parse_unchecked(&src);
         assert_eq!(c.texts[0].end, 255u8);
+    }
+
+    #[test]
+    fn line_end_search_stops_at_offset_boundary() {
+        let mut src = vec![b'x'; 256];
+        src[..2].copy_from_slice(b"# ");
+        src.push(b'\n');
+
+        let c = U8Parser::parse(&src).unwrap();
+        let expected = Span::<u8>::from_parts(2, u8::MAX);
+        assert_eq!(c.source, src.as_slice());
+        assert_eq!(c.headings.len(), 1);
+        assert_eq!(c.headings[0].0.level, 1);
+        assert_eq!(c.headings[0].1, expected);
+
+        let ctx = U8Parser::context(&src).unwrap();
+        let headings: Vec<_> = U8Parser::find_context_headings(&src, &ctx)
+            .unwrap()
+            .map(|(_, span)| span)
+            .collect();
+        assert_eq!(headings, [expected]);
+    }
+
+    #[test]
+    fn finders_and_context_ignore_delimiters_past_offset_boundary() {
+        let mut src = b"*a*".to_vec();
+        src.resize(250, b'x');
+        src.extend_from_slice(b"`*x* ` *outside* `outside`");
+
+        let c = U8Parser::parse(&src).unwrap();
+        let expected = [
+            Span::<u8>::from_parts(1, 2),
+            Span::<u8>::from_parts(252, 253),
+        ];
+        assert_eq!(c.italics, expected);
+        assert!(c.codes.is_empty());
+
+        let ctx = U8Parser::context(&src).unwrap();
+        assert!(ctx.spans().is_empty());
+        assert_eq!(U8Parser::find_codes(&src).unwrap().next(), None);
+        assert_eq!(
+            U8Parser::find_italics(&src).unwrap().collect::<Vec<_>>(),
+            expected
+        );
+        assert_eq!(
+            U8Parser::find_context_italics(&src, &ctx)
+                .unwrap()
+                .collect::<Vec<_>>(),
+            expected,
+        );
     }
 }
 

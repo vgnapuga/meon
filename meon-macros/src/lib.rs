@@ -124,9 +124,10 @@ use crate::strip::{flatten_invisible, strip};
 ///
 /// `offset` selects the type of every generated `Span` and the hard upper
 /// bound on the input. `u8`/`u16`/`u32` use that type for span offsets; `u64`
-/// uses `u64` spans with `usize` positions internally. The checked methods
-/// reject input longer than the selected type only when `max_input_bytes` is
-/// set; otherwise they read the prefix that fits.
+/// uses `u64` spans with `usize` positions internally. Parsing, standalone
+/// searches and context building all read the prefix that fits, including
+/// when called through an `_unchecked` method. The content's `source` field
+/// still borrows the entire input.
 ///
 /// The span caps are measured on the clean span — `end - start` of the
 /// stored `Span`, without delimiters. `0` and the selected offset type's

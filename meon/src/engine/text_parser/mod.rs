@@ -109,6 +109,9 @@ pub use crate::parse_block;
 ///    └─ @body — the parsing loop
 /// ```
 ///
+/// Scanning uses the prefix whose end offset fits in the selected span type.
+/// The returned content borrows the original source in full.
+///
 /// # Loop state
 ///
 /// - `pos` always advances; the loop is O(n) in the source length.
@@ -382,8 +385,9 @@ macro_rules! parse_text {
             hb = $hb:tt,
             finders = [$($f:literal)*]
         ) => {{
-            let src: &[u8] = $src;
+            let source: &[u8] = $src;
             type __Span = $crate::span::Span<$off>;
+            let src = __Span::input_prefix(source);
             macro_rules! __span {
                 ($a:expr, $b:expr) => {
                     __Span::from_usize($a as usize, $b as usize)
@@ -392,7 +396,7 @@ macro_rules! parse_text {
                     __span!($a, $b)
                 };
             }
-            let len: usize = ::core::cmp::min(src.len(), __Span::MAX_INPUT_LEN);
+            let len = src.len();
             let mut state = ParseState::new(len);
 
             let mut _active_stack: [(usize, usize); $maxn] = [(0, 0); $maxn];
@@ -721,7 +725,7 @@ macro_rules! parse_text {
                 para = $para, reparse = $reparse, eol = $eol, maxn = $maxn ;
                 block_simple { $($sr)* } block { $($br)* });
 
-            state.into_content(src)
+            state.into_content(source)
         }};
 
 
