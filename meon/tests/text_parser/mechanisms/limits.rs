@@ -109,11 +109,11 @@ mod limited {
 
     #[test]
     fn chained_over_limit_drops_link_and_keeps_text() {
-        let src = b"[a](u)";
+        let src = b"[a](url)";
         let c = LimitedParser::parse_unchecked(src);
         assert!(c.links.is_empty());
         let all: String = c.texts.iter().map(|s| txt(src, *s)).collect();
-        assert_eq!(all, "[a](u)");
+        assert_eq!(all, "[a](url)");
     }
 
     #[test]
@@ -388,5 +388,152 @@ mod unlimited {
         assert_eq!(UnlimitedParser::parse(b"123456789").unwrap().texts.len(), 1);
         assert!(UnlimitedParser::find_codes(b"123456789").is_ok());
         assert!(UnlimitedParser::context(b"123456789").is_ok());
+    }
+}
+
+mod chained_limit {
+    use super::*;
+    use meon::define_parser;
+
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Link {
+        pub image: bool,
+        pub text: Span,
+        pub url: Span,
+    }
+
+    macro_rules! grammar {
+        ($name:ident, $parse_inside:ident, $prefix:literal) => {
+            define_parser!($name {
+                sep = b' ', eol = b'\n', tab = b'\t', escape = b'\\';
+                limits { max_inline_span = 2; max_nest = 4; }
+                inline {
+                    on_trigger(b'[', b']', b'(', b')', b'*') {
+                        symmetric b'*' { parse_inside = true; 1 => emphasis [16]; }
+                        chained: Link {
+                            | b'[', b']' | { parse_inside = $parse_inside; balanced = false; } => text,
+                            | b'(', b')' | { parse_inside = false; balanced = false; } => url,
+                            prefix | $prefix | => image,
+                        } => links [16]
+                    }
+                    fallback => texts [16];
+                }
+                blocks {
+                    block_simple { cont(b'!') => quotes [16]; }
+                    fallback => paragraphs [16];
+                }
+            });
+        };
+    }
+
+    mod opaque {
+        use super::*;
+        grammar!(OpaqueChain, false, b'!');
+
+        #[test]
+        fn full_parse_finder_and_context_use_the_content_length() {
+            for (src, expected, region) in [
+                (b"[a](b)".as_slice(), Some(false), Some(Span::new(0, 6))),
+                (b"[aa](b)", None, None),
+                (b"[]()", Some(false), Some(Span::new(0, 4))),
+                (b"[ab]()", Some(false), Some(Span::new(0, 6))),
+                (b"[](ab)", Some(false), Some(Span::new(0, 6))),
+                (b"[](abc)", None, None),
+                (b"x ![a](b)", Some(true), Some(Span::new(3, 9))),
+                (b"x ![aa](b)", None, None),
+                (br"\![a](b)", Some(false), Some(Span::new(2, 8))),
+                (br"\\![a](b)", Some(true), Some(Span::new(3, 9))),
+                (br"[\]]()", Some(false), Some(Span::new(0, 6))),
+                (br"[a\]]()", None, None),
+                (b"[[a](b)", Some(false), Some(Span::new(1, 7))),
+            ] {
+                let full = OpaqueChainParser::parse(src).unwrap();
+                let found: Vec<_> = OpaqueChainParser::find_links(src).unwrap().collect();
+                let ctx = OpaqueChainParser::context(src).unwrap();
+                assert_eq!(full.links, found, "{src:?}");
+                assert_eq!(
+                    found.iter().map(|link| link.image).collect::<Vec<_>>(),
+                    expected.as_slice(),
+                    "{src:?}"
+                );
+                assert_eq!(ctx.spans(), region.as_slice(), "{src:?}");
+            }
+        }
+
+        #[test]
+        fn a_continuation_marker_stays_outside_the_link() {
+            let src = b"! x\n![a](b)";
+            let full = OpaqueChainParser::parse(src).unwrap();
+            assert_eq!(full.links.len(), 1);
+            assert!(!full.links[0].image);
+            assert_eq!(
+                OpaqueChainParser::context(src).unwrap().spans(),
+                &[Span::new(5, 11)]
+            );
+        }
+
+        #[test]
+        fn an_over_limit_chain_exposes_its_emphasis() {
+            let src = b"x ![*a*]()";
+            let full = OpaqueChainParser::parse(src).unwrap();
+            let ctx = OpaqueChainParser::context(src).unwrap();
+            assert!(full.links.is_empty());
+            assert_eq!(full.emphasis, [Span::new(5, 6)]);
+            assert_eq!(
+                OpaqueChainParser::find_context_emphasis(src, &ctx)
+                    .unwrap()
+                    .collect::<Vec<_>>(),
+                full.emphasis,
+            );
+        }
+    }
+
+    mod transparent {
+        use super::*;
+        grammar!(TransparentChain, true, b'!');
+
+        #[test]
+        fn full_parse_and_finder_count_only_the_content_spans() {
+            for (src, count) in [
+                (b"[a](b)".as_slice(), 1),
+                (b"x ![a]()", 1),
+                (b"x ![a](b)", 1),
+                (b"x ![aa](b)", 0),
+                (b"[](ab)", 1),
+                (b"[](abc)", 0),
+                (br"\![a](b)", 1),
+            ] {
+                let full = TransparentChainParser::parse(src).unwrap();
+                let found: Vec<_> = TransparentChainParser::find_links(src).unwrap().collect();
+                assert_eq!(full.links, found, "{src:?}");
+                assert_eq!(found.len(), count, "{src:?}");
+            }
+        }
+    }
+
+    mod line_end_prefix {
+        use super::*;
+        grammar!(LineEndChain, false, b'\n');
+
+        #[test]
+        fn a_line_end_prefix_does_not_use_the_content_budget() {
+            let src = b"x\n[a](b)";
+            let full = LineEndChainParser::parse(src).unwrap();
+            assert_eq!(full.links.len(), 1);
+            assert!(full.links[0].image);
+            assert_eq!(
+                LineEndChainParser::context(src).unwrap().spans(),
+                &[Span::new(2, 8)]
+            );
+
+            let src = b"x\n\n[a](b)";
+            let full = LineEndChainParser::parse(src).unwrap();
+            assert_eq!(full.links.len(), 1);
+            assert!(!full.links[0].image);
+            assert_eq!(
+                LineEndChainParser::context(src).unwrap().spans(),
+                &[Span::new(3, 9)]
+            );
+        }
     }
 }

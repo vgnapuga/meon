@@ -62,8 +62,9 @@
 //!    both sides for symmetric rules. A `chained` rule whose components are
 //!    both opaque opens at the last byte of a run of its open byte; the text
 //!    close, the second open right after it and the second close must all lie in
-//!    the run, and the match covers the open byte through the second close. An
-//!    `asymmetric` rule with `balanced = true` opens a ring at the first
+//!    the run, and the region covers the open byte through the second close.
+//!    Its span cap counts the sum of the two content spans.
+//!    An `asymmetric` rule with `balanced = true` opens a ring at the first
 //!    byte of its open run, which every other byte of its own nests in, as
 //!    the full parse does; its match covers that byte through the close of
 //!    the ring, and when the ring never closes the next byte tries. A hit
@@ -111,7 +112,7 @@
 //!   `max_nest`.
 
 use super::asymmetric::Rings;
-use super::chained::{ChainMemo, chain_match};
+use super::chained::{ChainMemo, chain_content_len, chain_match};
 use super::common::{
     LineBreaks, Span, count_escape, find_line_end, next_in_paragraph, scan_paragraph,
 };
@@ -1301,14 +1302,19 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
                         breaks,
                         enter_line,
                         memo,
-                    )
-                    .map(|(_, cu)| cu + 1)
-                    {
-                        Some(end) => {
-                            spans.push(Span::<T>::from_usize(run_end - 1, end));
+                    ) {
+                        Some((first_close, close)) => {
+                            let open = run_end - 1;
+                            let end = close + 1;
+                            spans.push(Span::<T>::from_usize(open, end));
                             is_fence.push(false);
-                            clean_len.push(end - (run_end - 1));
-                            inner.push(Some((run_end, end - 1)));
+                            clean_len.push(chain_content_len(
+                                run_end,
+                                first_close,
+                                first_close + 2,
+                                close,
+                            ));
+                            inner.push(Some((run_end, close)));
                             pos = end;
                         }
                         None => pos = run_end,
@@ -1328,7 +1334,7 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
             let over = if is_fence[i] {
                 max_block.is_some_and(|l| clean_len[i] > l as usize)
             } else {
-                max_inline.is_some_and(|l| clean_len[i] > l as usize)
+                max_inline.is_some_and(|l| clean_len[i] as u64 > l)
             };
             if !over {
                 out.spans.push(spans[i]);

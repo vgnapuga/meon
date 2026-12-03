@@ -149,7 +149,8 @@ pub use crate::parse_block;
 /// generates no check, fallback or reparse code; `[N]` enables the cap.
 /// `define_parser!` normalizes `0` and the selected offset type's maximum to
 /// `[]`. A cap is measured on the clean span, `end - start` without
-/// delimiters.
+/// delimiters. For a `chained` match, the inline cap uses the sum of both
+/// content spans' lengths.
 ///
 /// A span longer than its cap is not emitted. An inline transparent span
 /// keeps its inner spans and text; an inline `parse_inside = false` span and a

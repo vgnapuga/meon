@@ -130,8 +130,10 @@ use crate::strip::{flatten_invisible, strip};
 /// still borrows the entire input.
 ///
 /// The span caps are measured on the clean span — `end - start` of the
-/// stored `Span`, without delimiters. `0` and the selected offset type's
-/// maximum mean absent: no check is generated. A value above that maximum is
+/// stored `Span`, without delimiters. For `chained`, the inline cap uses the
+/// sum of both content spans' lengths, excluding the prefix and delimiters.
+/// `0` and the selected offset type's maximum mean absent: no check is
+/// generated. A value above that maximum is
 /// a compile error. When a cap is absent, the corresponding checks and
 /// fallback code are not generated.
 ///

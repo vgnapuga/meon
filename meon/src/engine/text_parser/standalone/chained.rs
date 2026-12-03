@@ -5,6 +5,33 @@
 use super::common::*;
 use super::context::ChainSpec;
 
+/// Sum of the byte lengths of the two chain components' content spans.
+#[doc(hidden)]
+#[inline]
+pub fn chain_content_len(
+    first_start: usize,
+    first_end: usize,
+    second_start: usize,
+    second_end: usize,
+) -> usize {
+    (first_end - first_start) + (second_end - second_start)
+}
+
+/// Whether the byte before the opener is an unescaped prefix in the run.
+#[doc(hidden)]
+#[inline]
+pub fn has_chain_prefix(src: &[u8], open: usize, floor: usize, prefix: u8, escape: u8) -> bool {
+    open > floor
+        && src[open - 1] == prefix
+        && src[floor..open - 1]
+            .iter()
+            .rev()
+            .take_while(|&&b| b == escape)
+            .count()
+            % 2
+            == 0
+}
+
 /// Search state of one opaque `chained` rule. Used by generated parser code.
 #[doc(hidden)]
 #[derive(Debug, Clone)]
@@ -475,9 +502,7 @@ where
     /// Does an unescaped prefix byte stand right before the opener at `open`?
     #[inline]
     fn prefixed(&self, open: usize) -> bool {
-        open > 0
-            && self.src[open - 1] == self.prefix
-            && count_escape(self.src, open - 1, self.escape) % 2 == 0
+        has_chain_prefix(self.src, open, 0, self.prefix, self.escape)
     }
 
     /// The end of the run of `src[p]` that starts at `p`.

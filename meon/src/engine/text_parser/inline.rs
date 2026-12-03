@@ -102,7 +102,7 @@
 //!   `balanced = false` the rule's open byte inside its own match is text.
 //!   The other `chained` rules leave the match alone: they match inside its
 //!   transparent components, like any other rule, and not inside its opaque
-//!   ones.
+//!   ones. The inline span cap counts the sum of the two content spans.
 //!
 //! In the forward searches a run whose count matches no declared arm is
 //! literal text: it opens nothing, and no close is searched for, so nothing
@@ -754,9 +754,10 @@ macro_rules! parse_inline {
             ([], $s:expr, $e:expr) => {
                 false
             };
-            ([$n:literal], $s:expr, $e:expr) => {
-                ((($e) as usize) - (($s) as usize)) > $n as usize
-            };
+            ([$n:literal], $s:expr, $e:expr) => {{
+                let limit: u64 = $n;
+                (((($e) as usize) - (($s) as usize)) as u64) > limit
+            }};
         }
         #[allow(unused_macros)]
         macro_rules! push_il_limited {
@@ -1246,15 +1247,9 @@ macro_rules! parse_inline {
                     // The last byte of the run opens the match; the bytes
                     // before it are text.
                     let _open = pos - 1;
-                    let _is_prefix = _open > $start
-                        && src[_open - 1] == $cp
-                        && !in_hole!(_open - 1)
-                        && {
-                            let mut _bs: u32 = 0;
-                            let mut _i = _open - 1;
-                            while _i > $start && src[_i - 1] == $esc { _bs += 1; _i -= 1; }
-                            _bs % 2 == 0
-                        };
+                    let _is_prefix = $crate::engine::text_parser::standalone::chained::has_chain_prefix(
+                        src, _open, $start, $cp, $esc,
+                    ) && !in_hole!(_open - 1);
                     let _real_start = if _is_prefix { _open - 1 } else { _open };
                     // The text cursor stays: text flushed inside the match,
                     // opener included, is rolled back to this snapshot when
@@ -1339,7 +1334,11 @@ macro_rules! parse_inline {
                                 text_start = pos;
                             },
                             {
-                                if over_limit!($max_inline, ch_real_start, pos) {
+                                let content_len = $crate::engine::text_parser::standalone::chained::chain_content_len(
+                                    ch_first_start as usize, ch_saved_first_end as usize,
+                                    ch_second_start as usize, _cu_end,
+                                );
+                                if over_limit!($max_inline, 0, content_len) {
                                     if text_start < pos {
                                         push_il!($tx,
                                             __span!(
@@ -1397,15 +1396,9 @@ macro_rules! parse_inline {
                     if delim == $co {
                         // As above: the last byte of the run opens the match.
                         let _open = pos - 1;
-                        let is_prefix = _open > $start
-                            && src[_open - 1] == $cp
-                            && !in_hole!(_open - 1)
-                            && {
-                                let mut _bs: u32 = 0;
-                                let mut _i = _open - 1;
-                                while _i > $start && src[_i - 1] == $esc { _bs += 1; _i -= 1; }
-                                _bs % 2 == 0
-                            };
+                        let is_prefix = $crate::engine::text_parser::standalone::chained::has_chain_prefix(
+                            src, _open, $start, $cp, $esc,
+                        ) && !in_hole!(_open - 1);
                         let _spec = $crate::engine::text_parser::standalone::context::ChainSpec {
                             first: ($co, $cc), first_balanced: $tbal,
                             second: ($uo, $uc), second_balanced: $ubal,
@@ -1446,7 +1439,10 @@ macro_rules! parse_inline {
                                     _kv_opaque = Some((real_start, cu_end + 1));
                                 },
                                 {
-                                    if over_limit!($max_inline, real_start, cu_end + 1) {
+                                    let content_len = $crate::engine::text_parser::standalone::chained::chain_content_len(
+                                        pos, ct_end, ct_end + 2, cu_end,
+                                    );
+                                    if over_limit!($max_inline, 0, content_len) {
                                         push_il!($tx, __span!(
                                             real_start, pos));
                                         call_reparse!($reparse, &mut *$state, $src, pos, cu_end,

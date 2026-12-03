@@ -488,7 +488,12 @@ macro_rules! define_standalone_fns {
                     second_balanced: $ub,
                 };
                 $crate::define_standalone_fns!(@filter $max_inline, $crate::ChainedIter::new(source, SPEC, $prefix, $tr, $lb, $esc,
-                    |$pf, $ff, $sf| $ty { $pf, $ff, $sf }), |el: &$ty| (el.$sf.end - el.$ff.start))
+                    |$pf, $ff, $sf| $ty { $pf, $ff, $sf }), |el: &$ty| {
+                        $crate::engine::text_parser::standalone::chained::chain_content_len(
+                            el.$ff.start_usize(), el.$ff.end_usize(),
+                            el.$sf.start_usize(), el.$sf.end_usize(),
+                        )
+                    })
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
