@@ -854,7 +854,7 @@ macro_rules! parse_inline {
         // One lazy balanced-close index and scalar close memos per opaque
         // chained rule; successful chains allocate no search buffer.
         const _NCHAIN: usize = 0 $( + ((!$tpi && !$upi) as usize) )*;
-        let mut _chain_memo: [$crate::engine::text_parser::standalone::chained::ChainMemo; _NCHAIN] =
+        let mut _chain_memo: [$crate::engine::text_parser::standalone::chained::ChainMemo<$off>; _NCHAIN] =
             ::core::array::from_fn(|_| ::core::default::Default::default());
 
         loop {

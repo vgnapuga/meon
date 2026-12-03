@@ -24,7 +24,7 @@ use super::common::*;
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
-pub struct FenceIter<'a, M>
+pub struct FenceIter<'a, M, O: SpanIndex = u32>
 where
     M: Fn(u8) -> bool,
 {
@@ -39,6 +39,7 @@ where
     needles: [u8; 3],
     nn: usize,
     streaming: bool,
+    offset: core::marker::PhantomData<O>,
 }
 
 impl<'a, M> FenceIter<'a, M>
@@ -66,6 +67,24 @@ where
         sep: u8,
         tab: u8,
     ) -> Self {
+        Self::new_with_offset(src, fence_matches, min, breaks, sep, tab)
+    }
+}
+
+impl<'a, M, O: SpanIndex> FenceIter<'a, M, O>
+where
+    M: Fn(u8) -> bool,
+{
+    /// Create an iterator that emits spans with the selected offset type.
+    /// Scans only the prefix addressable by that type.
+    pub fn new_with_offset(
+        src: &'a [u8],
+        fence_matches: M,
+        min: u32,
+        breaks: impl Into<LineBreaks>,
+        sep: u8,
+        tab: u8,
+    ) -> Self {
         let breaks: LineBreaks = breaks.into();
         let mut needles = [0u8; 3];
         let (nn, streaming) = match probe_matcher(&fence_matches, &mut needles) {
@@ -73,7 +92,7 @@ where
             None => (0, false),
         };
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             fence_matches,
             min,
             breaks,
@@ -84,6 +103,7 @@ where
             needles,
             nn,
             streaming,
+            offset: core::marker::PhantomData,
         }
     }
 
@@ -114,13 +134,13 @@ where
     }
 }
 
-impl<M> Iterator for FenceIter<'_, M>
+impl<M, O: SpanIndex> Iterator for FenceIter<'_, M, O>
 where
     M: Fn(u8) -> bool,
 {
-    type Item = Span;
+    type Item = Span<O>;
 
-    fn next(&mut self) -> Option<Span> {
+    fn next(&mut self) -> Option<Span<O>> {
         let src = self.src;
         let len = src.len();
         loop {
@@ -142,7 +162,6 @@ where
                 continue;
             }
 
-            let fence_start = p as u32;
             let fence_count = c;
             let mut search = if le < len { le + 1 } else { len };
 
@@ -172,7 +191,7 @@ where
             };
 
             self.pos = fence_end;
-            return Some(Span::new(fence_start, fence_end as u32));
+            return Some(Span::<O>::from_usize(p, fence_end));
         }
     }
 }

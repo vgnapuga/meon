@@ -72,7 +72,7 @@ impl<'a, T: crate::span::SpanIndex> ContextSymmetricExactIter<'a, T> {
         ctx: &'a ParseContext<T>,
     ) -> Self {
         Self {
-            src,
+            src: Span::<T>::input_prefix(src),
             byte,
             count,
             breaks: LineBreaks {
@@ -237,7 +237,7 @@ impl<'a, T: crate::span::SpanIndex> ContextAsymmetricStackIter<'a, T> {
         ctx: &'a ParseContext<T>,
     ) -> Self {
         Self {
-            src,
+            src: Span::<T>::input_prefix(src),
             open,
             close,
             breaks: LineBreaks {

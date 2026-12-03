@@ -22,7 +22,7 @@ use super::common::*;
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
-pub struct BlockNumberedIter<'a, T, D, E, F>
+pub struct BlockNumberedIter<'a, T, D, E, F, O: SpanIndex = u32>
 where
     D: Fn(u8) -> bool,
     E: Fn(u8) -> bool,
@@ -43,6 +43,7 @@ where
     /// Some delimiter byte is also a digit byte (streaming scan only).
     overlap: bool,
     _t: std::marker::PhantomData<T>,
+    offset: core::marker::PhantomData<O>,
 }
 
 impl<'a, T, D, E, F> BlockNumberedIter<'a, T, D, E, F>
@@ -75,6 +76,27 @@ where
         end_matches: E,
         make: F,
     ) -> Self {
+        Self::new_with_offset(src, breaks, sep, tab, digit_matches, end_matches, make)
+    }
+}
+
+impl<'a, T, D, E, F, O: SpanIndex> BlockNumberedIter<'a, T, D, E, F, O>
+where
+    D: Fn(u8) -> bool,
+    E: Fn(u8) -> bool,
+    F: Fn(u32, u8) -> T,
+{
+    /// Create an iterator that emits spans with the selected offset type.
+    /// Scans only the prefix addressable by that type.
+    pub fn new_with_offset(
+        src: &'a [u8],
+        breaks: impl Into<LineBreaks>,
+        sep: u8,
+        tab: u8,
+        digit_matches: D,
+        end_matches: E,
+        make: F,
+    ) -> Self {
         let breaks: LineBreaks = breaks.into();
         let mut needles = [0u8; 3];
         let (nn, streaming) = match probe_matcher(&end_matches, &mut needles) {
@@ -83,7 +105,7 @@ where
         };
         let overlap = needles[..nn].iter().any(|&b| digit_matches(b));
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             breaks,
             eol: breaks.eol,
             sep,
@@ -97,11 +119,12 @@ where
             streaming,
             overlap,
             _t: std::marker::PhantomData,
+            offset: core::marker::PhantomData,
         }
     }
 }
 
-impl<T, D, E, F> BlockNumberedIter<'_, T, D, E, F>
+impl<T, D, E, F, O: SpanIndex> BlockNumberedIter<'_, T, D, E, F, O>
 where
     D: Fn(u8) -> bool,
     E: Fn(u8) -> bool,
@@ -119,7 +142,7 @@ where
     /// walk over the digit run (at most 9 digits, as in the forward path) and
     /// the `sep`/`tab` indentation, then the same post-delimiter separator
     /// check as the line-by-line path.
-    fn next_streaming(&mut self) -> Option<(T, Span)> {
+    fn next_streaming(&mut self) -> Option<(T, Span<O>)> {
         let src = self.src;
         let len = src.len();
         loop {
@@ -172,7 +195,7 @@ where
                 let ce = self.breaks.content_end(src, cs, le);
                 let meta = (self.make)(num, src[p]);
                 self.pos = if le < len { le + 1 } else { len };
-                return Some((meta, Span::new(cs as u32, ce as u32)));
+                return Some((meta, Span::<O>::from_usize(cs, ce)));
             }
 
             self.pos = p + 1;
@@ -180,15 +203,15 @@ where
     }
 }
 
-impl<T, D, E, F> Iterator for BlockNumberedIter<'_, T, D, E, F>
+impl<T, D, E, F, O: SpanIndex> Iterator for BlockNumberedIter<'_, T, D, E, F, O>
 where
     D: Fn(u8) -> bool,
     E: Fn(u8) -> bool,
     F: Fn(u32, u8) -> T,
 {
-    type Item = (T, Span);
+    type Item = (T, Span<O>);
 
-    fn next(&mut self) -> Option<(T, Span)> {
+    fn next(&mut self) -> Option<(T, Span<O>)> {
         if self.streaming {
             return self.next_streaming();
         }
@@ -220,7 +243,7 @@ where
                     if i < ce && (src[i] == self.sep || src[i] == self.tab) {
                         let cs = i + 1;
                         let meta = (self.make)(num, kind);
-                        let span = Span::new(cs as u32, ce as u32);
+                        let span = Span::<O>::from_usize(cs, ce);
                         self.pos = if le < len { le + 1 } else { len };
                         return Some((meta, span));
                     }

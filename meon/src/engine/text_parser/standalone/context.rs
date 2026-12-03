@@ -1050,7 +1050,8 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
     ///
     /// All rule sets may be empty; with no fence and no opaque rule the
     /// context has no regions.
-    /// Build the context with optional span caps. Over-long opaque regions
+    /// Scans only the prefix addressable by the offset type.
+    /// Over-long opaque regions
     /// are left out, so a context-aware finder can see the content inside
     /// them; the full parser reparses those regions.
     #[allow(clippy::too_many_arguments)]
@@ -1066,7 +1067,16 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
         max_block: Option<u64>,
     ) -> Self {
         let built = Self::build_inner(
-            source, escape, lines, sym, asym, chained, cap_hint, max_inline, max_block, 0,
+            Span::<T>::input_prefix(source),
+            escape,
+            lines,
+            sym,
+            asym,
+            chained,
+            cap_hint,
+            max_inline,
+            max_block,
+            0,
         );
         Self {
             spans: built.spans,
@@ -1117,13 +1127,13 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
 
         let classes = lines.classes();
         let mut reader = LineReader::new(&lines, &classes);
-        let mut chain_memo = vec![ChainMemo::default(); chained.len()];
+        let mut chain_memo = vec![ChainMemo::<T>::default(); chained.len()];
         // Per `asym` rule, where the inline run of its last failed close
         // search ends: no unescaped close byte lies between that search's
         // start, before every later opener, and here.
         let mut asym_dead: Vec<usize> = vec![0; asym.len()];
         // Per `asym` rule with `balanced = true`, its failed ring searches.
-        let mut rings: Vec<Rings> = vec![Rings::default(); asym.len()];
+        let mut rings: Vec<Rings<T>> = vec![Rings::default(); asym.len()];
         let mut pos: usize = 0;
         while pos < len {
             let Some(r) = find(&source[pos..]) else {

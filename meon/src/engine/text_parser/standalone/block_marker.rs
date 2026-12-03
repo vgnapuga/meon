@@ -18,7 +18,7 @@ use super::common::*;
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
-pub struct BlockMarkerIter<'a, T, M, F>
+pub struct BlockMarkerIter<'a, T, M, F, O: SpanIndex = u32>
 where
     M: Fn(u8) -> bool,
     F: Fn(u8) -> T,
@@ -35,6 +35,7 @@ where
     nn: usize,
     streaming: bool,
     _t: std::marker::PhantomData<T>,
+    offset: core::marker::PhantomData<O>,
 }
 
 impl<'a, T, M, F> BlockMarkerIter<'a, T, M, F>
@@ -63,6 +64,25 @@ where
         matches: M,
         make: F,
     ) -> Self {
+        Self::new_with_offset(src, breaks, sep, tab, matches, make)
+    }
+}
+
+impl<'a, T, M, F, O: SpanIndex> BlockMarkerIter<'a, T, M, F, O>
+where
+    M: Fn(u8) -> bool,
+    F: Fn(u8) -> T,
+{
+    /// Create an iterator that emits spans with the selected offset type.
+    /// Scans only the prefix addressable by that type.
+    pub fn new_with_offset(
+        src: &'a [u8],
+        breaks: impl Into<LineBreaks>,
+        sep: u8,
+        tab: u8,
+        matches: M,
+        make: F,
+    ) -> Self {
         let breaks: LineBreaks = breaks.into();
         let mut needles = [0u8; 3];
         let (nn, streaming) = match probe_matcher(&matches, &mut needles) {
@@ -70,7 +90,7 @@ where
             None => (0, false),
         };
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             breaks,
             eol: breaks.eol,
             sep,
@@ -82,11 +102,12 @@ where
             nn,
             streaming,
             _t: std::marker::PhantomData,
+            offset: core::marker::PhantomData,
         }
     }
 }
 
-impl<T, M, F> BlockMarkerIter<'_, T, M, F>
+impl<T, M, F, O: SpanIndex> BlockMarkerIter<'_, T, M, F, O>
 where
     M: Fn(u8) -> bool,
     F: Fn(u8) -> T,
@@ -94,7 +115,7 @@ where
     /// Streaming scan: `memchr` for the probed marker bytes, a backward walk
     /// over `sep`/`tab` indentation to confirm line leadership, then the same
     /// post-marker separator check as the line-by-line path.
-    fn next_streaming(&mut self) -> Option<(T, Span)> {
+    fn next_streaming(&mut self) -> Option<(T, Span<O>)> {
         let src = self.src;
         let len = src.len();
         loop {
@@ -123,7 +144,7 @@ where
                 let ce = self.breaks.content_end(src, cs, le);
                 let meta = (self.make)(src[p]);
                 self.pos = if le < len { le + 1 } else { len };
-                return Some((meta, Span::new(cs as u32, ce as u32)));
+                return Some((meta, Span::<O>::from_usize(cs, ce)));
             }
 
             // Marker at line start without its separator: the line is ruled
@@ -134,14 +155,14 @@ where
     }
 }
 
-impl<T, M, F> Iterator for BlockMarkerIter<'_, T, M, F>
+impl<T, M, F, O: SpanIndex> Iterator for BlockMarkerIter<'_, T, M, F, O>
 where
     M: Fn(u8) -> bool,
     F: Fn(u8) -> T,
 {
-    type Item = (T, Span);
+    type Item = (T, Span<O>);
 
-    fn next(&mut self) -> Option<(T, Span)> {
+    fn next(&mut self) -> Option<(T, Span<O>)> {
         if self.streaming {
             return self.next_streaming();
         }
@@ -164,7 +185,7 @@ where
                 if nxt < ce && (src[nxt] == self.sep || src[nxt] == self.tab) {
                     let cs = nxt + 1;
                     let meta = (self.make)(src[p]);
-                    let span = Span::new(cs as u32, ce as u32);
+                    let span = Span::<O>::from_usize(cs, ce);
                     self.pos = if le < len { le + 1 } else { len };
                     return Some((meta, span));
                 }

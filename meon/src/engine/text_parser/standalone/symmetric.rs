@@ -21,13 +21,14 @@ use super::common::*;
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
-pub struct SymmetricExactIter<'a> {
+pub struct SymmetricExactIter<'a, O: SpanIndex = u32> {
     src: &'a [u8],
     byte: u8,
     count: u32,
     breaks: LineBreaks,
     escape: u8,
     pos: usize,
+    offset: core::marker::PhantomData<O>,
 }
 
 impl<'a> SymmetricExactIter<'a> {
@@ -50,21 +51,36 @@ impl<'a> SymmetricExactIter<'a> {
         breaks: impl Into<LineBreaks>,
         escape: u8,
     ) -> Self {
+        Self::new_with_offset(src, byte, count, breaks, escape)
+    }
+}
+
+impl<'a, O: SpanIndex> SymmetricExactIter<'a, O> {
+    /// Create an iterator that emits spans with the selected offset type.
+    /// Scans only the prefix addressable by that type.
+    pub fn new_with_offset(
+        src: &'a [u8],
+        byte: u8,
+        count: u32,
+        breaks: impl Into<LineBreaks>,
+        escape: u8,
+    ) -> Self {
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             byte,
             count,
             breaks: breaks.into(),
             escape,
             pos: 0,
+            offset: core::marker::PhantomData,
         }
     }
 }
 
-impl Iterator for SymmetricExactIter<'_> {
-    type Item = Span;
+impl<O: SpanIndex> Iterator for SymmetricExactIter<'_, O> {
+    type Item = Span<O>;
 
-    fn next(&mut self) -> Option<Span> {
+    fn next(&mut self) -> Option<Span<O>> {
         let src = self.src;
         let len = src.len();
         loop {
@@ -116,7 +132,7 @@ impl Iterator for SymmetricExactIter<'_> {
             match close {
                 Some((cp, tmp)) => {
                     self.pos = tmp;
-                    return Some(Span::new(cs as u32, cp as u32));
+                    return Some(Span::<O>::from_usize(cs, cp));
                 }
                 None => {
                     self.pos = end;

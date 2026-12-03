@@ -163,11 +163,31 @@ mod u8_zero {
 mod u16_grammar {
     use super::*;
 
+    pub struct Marker {
+        pub byte: u8,
+    }
+
     define_parser!(U16 {
         sep = b' ', eol = b'\n', tab = b'\t', escape = b'\\';
-        limits { offset = u16; }
-        inline { fallback => texts [10]; }
-        blocks { fallback => paragraphs [10]; }
+        limits {
+            offset = u16;
+            max_inline_span = 2;
+            max_line_span = 3;
+            max_block_span = 4;
+        }
+        inline {
+            on_trigger(b'*') {
+                symmetric b'*' { parse_inside = true; 1 => italics [10]; }
+            }
+            fallback => texts [10];
+        }
+        lines {
+            line_simple(b'_', min = 3) |b|: Marker { byte: b } => rules [10];
+        }
+        blocks {
+            block_simple { cont(b'>') => quotes [10]; }
+            fallback => paragraphs [10];
+        }
     });
 
     #[test]
@@ -175,6 +195,36 @@ mod u16_grammar {
         let src = vec![b'a'; 65_536];
         let c = U16Parser::parse(&src).unwrap();
         assert_eq!(c.texts[0].end, u16::MAX);
+    }
+
+    #[test]
+    fn capped_finders_return_u16_spans() {
+        let src = b"*ab* *abc*\n___\n____\n> x\n> long";
+        let ctx = U16Parser::context(src).unwrap();
+        let expected = [Span::<u16>::from_parts(1, 3)];
+        assert_eq!(
+            U16Parser::find_italics(src).unwrap().collect::<Vec<_>>(),
+            expected,
+        );
+        assert_eq!(
+            U16Parser::find_context_italics(src, &ctx)
+                .unwrap()
+                .collect::<Vec<_>>(),
+            expected,
+        );
+
+        let rules: Vec<(Marker, Span<u16>)> = U16Parser::find_rules(src).unwrap().collect();
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].0.byte, b'_');
+        assert_eq!(rules[0].1, Span::<u16>::from_parts(11, 14));
+        assert_eq!(U16Parser::find_context_rules(src, &ctx).unwrap().count(), 1);
+
+        assert_eq!(
+            U16Parser::find_quotes(b"> x\n\n> long")
+                .unwrap()
+                .collect::<Vec<_>>(),
+            [Span::<u16>::from_parts(0, 4)],
+        );
     }
 }
 

@@ -25,7 +25,7 @@ use super::common::*;
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
-pub struct ContIter<'a, const N: usize> {
+pub struct ContIter<'a, const N: usize, O: SpanIndex = u32> {
     src: &'a [u8],
     byte: u8,
     eol: u8,
@@ -34,10 +34,10 @@ pub struct ContIter<'a, const N: usize> {
     /// Current line-start scan position.
     pos: usize,
     /// Start offsets of currently-open frames, outermost first.
-    open: [u32; N],
+    open: [O; N],
     open_len: usize,
     /// Closed spans buffered in emit (innermost-first) order, drained by `next`.
-    pending: [Span; N],
+    pending: [Span<O>; N],
     pending_len: usize,
     pending_idx: usize,
 }
@@ -59,16 +59,24 @@ impl<'a, const N: usize> ContIter<'a, N> {
     /// `N` is the grammar's `max_nest`: at most this many frames open per
     /// line, and markers beyond it are content, matching the full parse.
     pub fn new(src: &'a [u8], byte: u8, eol: u8, sep: u8, tab: u8) -> Self {
+        Self::new_with_offset(src, byte, eol, sep, tab)
+    }
+}
+
+impl<'a, const N: usize, O: SpanIndex> ContIter<'a, N, O> {
+    /// Create an iterator that emits spans with the selected offset type.
+    /// Scans only the prefix addressable by that type.
+    pub fn new_with_offset(src: &'a [u8], byte: u8, eol: u8, sep: u8, tab: u8) -> Self {
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             byte,
             eol,
             sep,
             tab,
             pos: 0,
-            open: [0u32; N],
+            open: [O::from_usize(0); N],
             open_len: 0,
-            pending: [Span::new(0, 0); N],
+            pending: [Span::<O>::from_usize(0, 0); N],
             pending_len: 0,
             pending_idx: 0,
         }
@@ -86,21 +94,22 @@ impl<'a, const N: usize> ContIter<'a, N> {
 
     /// Close frames `[from, open_len)` at `end`, innermost-first, into `pending`.
     #[inline]
-    fn close_from(&mut self, from: usize, end: u32) {
+    fn close_from(&mut self, from: usize, end: usize) {
+        let end = O::from_usize(end);
         let mut i = self.open_len;
         while i > from {
             i -= 1;
-            self.pending[self.pending_len] = Span::new(self.open[i], end);
+            self.pending[self.pending_len] = Span::<O>::from_parts(self.open[i], end);
             self.pending_len += 1;
         }
         self.open_len = from;
     }
 }
 
-impl<const N: usize> Iterator for ContIter<'_, N> {
-    type Item = Span;
+impl<const N: usize, O: SpanIndex> Iterator for ContIter<'_, N, O> {
+    type Item = Span<O>;
 
-    fn next(&mut self) -> Option<Span> {
+    fn next(&mut self) -> Option<Span<O>> {
         let src = self.src;
         let len = src.len();
         loop {
@@ -115,7 +124,7 @@ impl<const N: usize> Iterator for ContIter<'_, N> {
 
             // End of input: flush every still-open frame, innermost-first.
             if self.open_len > 0 && self.pos >= len {
-                self.close_from(0, len as u32);
+                self.close_from(0, len);
                 continue;
             }
 
@@ -132,7 +141,7 @@ impl<const N: usize> Iterator for ContIter<'_, N> {
                 match hit {
                     Some(q) if q == self.pos => q,
                     _ => {
-                        self.close_from(0, self.pos as u32);
+                        self.close_from(0, self.pos);
                         self.pos = hit.unwrap_or(len);
                         continue;
                     }
@@ -161,7 +170,7 @@ impl<const N: usize> Iterator for ContIter<'_, N> {
                         cur = self.consume_marker(cur, le);
                         fi += 1;
                     } else {
-                        self.close_from(fi, ls as u32);
+                        self.close_from(fi, ls);
                         broke = true;
                         break;
                     }
@@ -171,7 +180,7 @@ impl<const N: usize> Iterator for ContIter<'_, N> {
                     // the grammar's `max_nest` cap. Markers past the cap are
                     // ordinary content, matching the full parse.
                     while cur < le && src[cur] == self.byte && self.open_len < N {
-                        self.open[self.open_len] = cur as u32;
+                        self.open[self.open_len] = O::from_usize(cur);
                         self.open_len += 1;
                         cur = self.consume_marker(cur, le);
                     }

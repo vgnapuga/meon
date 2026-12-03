@@ -85,6 +85,7 @@ where
         max_nest: usize,
         make: F,
     ) -> Self {
+        let src = Span::<O>::input_prefix(src);
         Self {
             src,
             eq,

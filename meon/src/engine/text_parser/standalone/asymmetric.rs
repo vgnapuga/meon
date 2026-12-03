@@ -26,7 +26,7 @@ use super::context::ByteSet;
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
-pub struct AsymmetricExactIter<'a> {
+pub struct AsymmetricExactIter<'a, O: SpanIndex = u32> {
     src: &'a [u8],
     open: u8,
     close: u8,
@@ -38,6 +38,7 @@ pub struct AsymmetricExactIter<'a> {
     /// unescaped `close` lies between that search's start and here. Openers only move forward,
     /// so the search started before every later opener.
     dead: usize,
+    offset: core::marker::PhantomData<O>,
 }
 
 impl<'a> AsymmetricExactIter<'a> {
@@ -61,8 +62,23 @@ impl<'a> AsymmetricExactIter<'a> {
         breaks: impl Into<LineBreaks>,
         escape: u8,
     ) -> Self {
+        Self::new_with_offset(src, open, close, count, breaks, escape)
+    }
+}
+
+impl<'a, O: SpanIndex> AsymmetricExactIter<'a, O> {
+    /// Create an iterator that emits spans with the selected offset type.
+    /// Scans only the prefix addressable by that type.
+    pub fn new_with_offset(
+        src: &'a [u8],
+        open: u8,
+        close: u8,
+        count: u32,
+        breaks: impl Into<LineBreaks>,
+        escape: u8,
+    ) -> Self {
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             open,
             close,
             count,
@@ -70,14 +86,15 @@ impl<'a> AsymmetricExactIter<'a> {
             escape,
             pos: 0,
             dead: 0,
+            offset: core::marker::PhantomData,
         }
     }
 }
 
-impl Iterator for AsymmetricExactIter<'_> {
-    type Item = Span;
+impl<O: SpanIndex> Iterator for AsymmetricExactIter<'_, O> {
+    type Item = Span<O>;
 
-    fn next(&mut self) -> Option<Span> {
+    fn next(&mut self) -> Option<Span<O>> {
         let src = self.src;
         let len = src.len();
         loop {
@@ -119,7 +136,7 @@ impl Iterator for AsymmetricExactIter<'_> {
             match close {
                 Ok(cp) => {
                     self.pos = cp + 1;
-                    return Some(Span::new(cs as u32, cp as u32));
+                    return Some(Span::<O>::from_usize(cs, cp));
                 }
                 Err(stop) => {
                     self.dead = stop;
@@ -137,20 +154,31 @@ impl Iterator for AsymmetricExactIter<'_> {
 /// ones it left unbalanced fail too, and every other one closes. Keeping
 /// them, no open byte there is searched for in vain, and a scan over many
 /// unbalanced open bytes stays linear.
-#[derive(Debug, Default, Clone)]
-pub(crate) struct Rings {
+#[derive(Debug, Clone)]
+pub(crate) struct Rings<O> {
     /// Where the last failed search stopped.
-    end: usize,
+    end: O,
     /// Did it meet a close byte? Without one every open byte it decides
     /// fails.
     met: bool,
     /// The open bytes it left unbalanced, ascending.
-    open: Vec<usize>,
+    open: Vec<O>,
     /// The first of `open` not behind the last open byte asked about.
     cur: usize,
 }
 
-impl Rings {
+impl<O: SpanIndex> Default for Rings<O> {
+    fn default() -> Self {
+        Self {
+            end: O::from_usize(0),
+            met: false,
+            open: Vec::new(),
+            cur: 0,
+        }
+    }
+}
+
+impl<O: SpanIndex> Rings<O> {
     /// The close of the ring the open byte at `p` opens, as the full parse
     /// reads it: every other unescaped `open` byte nests, every unescaped
     /// `close` byte leaves one level, and the one that leaves the last level
@@ -167,12 +195,13 @@ impl Rings {
     ) -> Option<usize> {
         let (open, close, escape, breaks) = bytes;
         let eol = breaks.eol;
-        let known = p < self.end;
+        let p_offset = O::from_usize(p);
+        let known = p_offset < self.end;
         if known {
-            while self.cur < self.open.len() && self.open[self.cur] < p {
+            while self.cur < self.open.len() && self.open[self.cur] < p_offset {
                 self.cur += 1;
             }
-            if !self.met || self.open.get(self.cur) == Some(&p) {
+            if !self.met || self.open.get(self.cur) == Some(&p_offset) {
                 return None;
             }
         } else {
@@ -187,7 +216,7 @@ impl Rings {
                 Ok(q) => q,
                 Err(stop) => {
                     if !known {
-                        (self.end, self.met) = (stop, met);
+                        (self.end, self.met) = (O::from_usize(stop), met);
                     }
                     return None;
                 }
@@ -202,7 +231,7 @@ impl Rings {
             if src[q] == open {
                 depth += 1;
                 if !known {
-                    self.open.push(q);
+                    self.open.push(O::from_usize(q));
                 }
             } else {
                 depth -= 1;
@@ -233,14 +262,14 @@ impl Rings {
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
-pub struct AsymmetricBalancedIter<'a> {
+pub struct AsymmetricBalancedIter<'a, O: SpanIndex = u32> {
     src: &'a [u8],
     open: u8,
     close: u8,
     breaks: LineBreaks,
     escape: u8,
     pos: usize,
-    rings: Rings,
+    rings: Rings<O>,
 }
 
 impl<'a> AsymmetricBalancedIter<'a> {
@@ -262,8 +291,22 @@ impl<'a> AsymmetricBalancedIter<'a> {
         breaks: impl Into<LineBreaks>,
         escape: u8,
     ) -> Self {
+        Self::new_with_offset(src, open, close, breaks, escape)
+    }
+}
+
+impl<'a, O: SpanIndex> AsymmetricBalancedIter<'a, O> {
+    /// Create an iterator that emits spans with the selected offset type.
+    /// Scans only the prefix addressable by that type.
+    pub fn new_with_offset(
+        src: &'a [u8],
+        open: u8,
+        close: u8,
+        breaks: impl Into<LineBreaks>,
+        escape: u8,
+    ) -> Self {
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             open,
             close,
             breaks: breaks.into(),
@@ -274,10 +317,10 @@ impl<'a> AsymmetricBalancedIter<'a> {
     }
 }
 
-impl Iterator for AsymmetricBalancedIter<'_> {
-    type Item = Span;
+impl<O: SpanIndex> Iterator for AsymmetricBalancedIter<'_, O> {
+    type Item = Span<O>;
 
-    fn next(&mut self) -> Option<Span> {
+    fn next(&mut self) -> Option<Span<O>> {
         let src = self.src;
         let bytes = (self.open, self.close, self.escape, self.breaks);
         loop {
@@ -289,7 +332,7 @@ impl Iterator for AsymmetricBalancedIter<'_> {
             // A ring that never closes leaves the next open byte to try.
             if let Some(q) = self.rings.close(src, p, bytes, Some) {
                 self.pos = q + 1;
-                return Some(Span::new(p as u32 + 1, q as u32));
+                return Some(Span::<O>::from_usize(p + 1, q));
             }
             self.pos = p + 1;
         }
@@ -313,7 +356,7 @@ pub(crate) struct FrameStack<O = u32> {
     /// Opens past the cap that the next closes pair with: non-zero only
     /// while `cap` frames are open, as only a pop or the run's end makes
     /// room.
-    overflow: u32,
+    overflow: usize,
     out: Vec<Span<O>>,
     /// The next span of `out` to hand out.
     next: usize,
@@ -499,13 +542,13 @@ impl EmptyLines {
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
-pub struct AsymmetricStackIter<'a> {
+pub struct AsymmetricStackIter<'a, O: SpanIndex = u32> {
     src: &'a [u8],
     open: u8,
     close: u8,
     escape: u8,
     pos: usize,
-    stack: FrameStack,
+    stack: FrameStack<O>,
     empty: EmptyLines,
 }
 
@@ -532,8 +575,24 @@ impl<'a> AsymmetricStackIter<'a> {
         breaks: impl Into<LineBreaks>,
         escape: u8,
     ) -> Self {
+        Self::new_with_offset(src, open, close, balanced, max_nest, breaks, escape)
+    }
+}
+
+impl<'a, O: SpanIndex> AsymmetricStackIter<'a, O> {
+    /// Create an iterator that emits spans with the selected offset type.
+    /// Scans only the prefix addressable by that type.
+    pub fn new_with_offset(
+        src: &'a [u8],
+        open: u8,
+        close: u8,
+        balanced: bool,
+        max_nest: usize,
+        breaks: impl Into<LineBreaks>,
+        escape: u8,
+    ) -> Self {
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             open,
             close,
             escape,
@@ -544,10 +603,10 @@ impl<'a> AsymmetricStackIter<'a> {
     }
 }
 
-impl Iterator for AsymmetricStackIter<'_> {
-    type Item = Span;
+impl<O: SpanIndex> Iterator for AsymmetricStackIter<'_, O> {
+    type Item = Span<O>;
 
-    fn next(&mut self) -> Option<Span> {
+    fn next(&mut self) -> Option<Span<O>> {
         let src = self.src;
         loop {
             // With no frame open only an open byte matters; with frames
@@ -585,6 +644,19 @@ impl Iterator for AsymmetricStackIter<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn frame_stack_keeps_offsets_above_u32_max() {
+        let open = u32::MAX as usize + 1;
+        let mut stack = FrameStack::<u64>::new(true, 1);
+        assert!(stack.open(open));
+        stack.close(open + 2);
+        assert_eq!(
+            stack.pop_closed(),
+            Some(Span::<u64>::from_usize(open + 1, open + 2)),
+        );
+    }
 
     // 01. Parses a standard valid sequence with exact open marker count
     #[test]
