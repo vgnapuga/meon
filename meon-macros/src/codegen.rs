@@ -186,9 +186,9 @@ pub(crate) fn build_standalone_dsl(
                     => #field;
             }
         }
-        StandaloneRule::KeyValue { field, eq, end, allow_sep, ty, kf, vf } => {
+        StandaloneRule::KeyValue { field, eq, end, allow_sep, allow_key_whitespace, ty, kf, vf } => {
             let allow = if *allow_sep { quote!(true) } else { quote!(false) };
-            quote! { kv(#eq, #end, #allow, #ty, #kf, #vf) => #field; }
+            quote! { kv(#eq, #end, #allow, #ty, #kf, #vf, #allow_key_whitespace) => #field; }
         }
         StandaloneRule::LineMarker { field, byte, max, ty, var, body } => {
             let i = next(&mut line_rule);

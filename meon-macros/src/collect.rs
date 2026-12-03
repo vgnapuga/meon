@@ -547,6 +547,7 @@ fn collect_kv_standalone(ts: TS2, ty: TS2, outer_field: Ident, cf: &mut CF) -> R
     let mut eq_lit: Option<Literal> = None;
     let mut end_lit: Option<Literal> = None;
     let mut allow_sep: Option<bool> = None;
+    let mut allow_key_whitespace = None;
     let mut kf: Option<Ident> = None;
     let mut vf: Option<Ident> = None;
 
@@ -567,6 +568,13 @@ fn collect_kv_standalone(ts: TS2, ty: TS2, outer_field: Ident, cf: &mut CF) -> R
                         Some(TT::Ident(v)) if v == "false" => Some(false),
                         _ => None,
                     };
+                    c.skip(';');
+                }
+                "allow_key_whitespace" => {
+                    if allow_key_whitespace.is_some() {
+                        return Err(Error::new(id.span(), "`allow_key_whitespace` is set twice"));
+                    }
+                    allow_key_whitespace = Some(c.named_flag("allow_key_whitespace")? == "true");
                     c.skip(';');
                 }
                 "end" => {
@@ -608,6 +616,7 @@ fn collect_kv_standalone(ts: TS2, ty: TS2, outer_field: Ident, cf: &mut CF) -> R
                 eq,
                 end,
                 allow_sep,
+                allow_key_whitespace: allow_key_whitespace.unwrap_or(false),
                 ty,
                 kf: k,
                 vf: v,

@@ -31,12 +31,11 @@
 //!
 //! # Raw, untrimmed values
 //!
-//! **Nothing trims a member value.** A value's span runs from right after its
-//! `:` (plus, at most, one immediately-following space — see `allow_sep`) to
-//! its terminator, verbatim: trailing spaces, tabs, `\r`, and embedded `\n`
-//! are all part of the raw span. Several tests below assert on that
-//! whitespace explicitly.
+//! A value's span runs from after the `:` and any immediately following
+//! spaces to its terminator. Trailing spaces, tabs, `\r` and embedded `\n`
+//! remain part of the raw span.
 
+use meon::span::Span;
 use meon_json::{JsonContent, JsonParser};
 
 /// Collect a span field as owned `String`s in field order.
@@ -516,7 +515,7 @@ fn test_40_array_span_includes_brackets() {
 // Whitespace & raw-value semantics (no scalar trim layer anymore)
 // ==========================================================================
 
-// 41. Spaces around `:` and `,`: `allow_sep` skips exactly one leading space
+// 41. Spaces around `:` and `,`: `allow_sep` skips leading spaces
 //     right after `:`, but nothing trims the *trailing* side — the value's
 //     raw span runs up to its terminator byte verbatim, trailing space
 //     included.
@@ -532,9 +531,35 @@ fn test_41_spaces_around_colon_and_comma() {
     assert_eq!(v1, "2 "); // trailing space before the closing brace, kept raw
 }
 
-// 42. A tab immediately after `:` is NOT skipped — `allow_sep` only skips a
-//     single leading *space*, not a tab — so the raw value starts with the
-//     tab itself.
+#[test]
+fn quoted_key_excludes_whitespace_before_colon() {
+    for key in [
+        br#""price""#.as_slice(),
+        br#""unit price""#,
+        br#""say \"hi\"""#,
+        br#""""#,
+    ] {
+        for whitespace in [
+            b" ".as_slice(),
+            b"\t",
+            b"\n",
+            b"\r",
+            b"\r\n\t ",
+            b" \t\n \t",
+        ] {
+            let src = [b"{".as_slice(), key, whitespace, b":  \t7 }"].concat();
+            let c = JsonParser::parse(&src).unwrap();
+            assert_eq!(c.objects.len(), 1);
+            assert_eq!(c.members.len(), 1);
+            let member = &c.members[0];
+            assert_eq!(member.key, Span::new(1, (key.len() + 1) as u32));
+            assert_eq!(c.bytes(member.key), key);
+            assert_eq!(c.bytes(member.value), b"\t7 ");
+        }
+    }
+}
+
+// 42. The raw value starts with any tab immediately after the colon.
 #[test]
 fn test_42_tab_after_colon_not_skipped_raw() {
     let c = JsonParser::parse_unchecked(b"{\"a\":\t5}");

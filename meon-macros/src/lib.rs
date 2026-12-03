@@ -191,6 +191,7 @@ use crate::strip::{flatten_invisible, strip};
 ///         key_value: Type {
 ///             eq        = byte;
 ///             allow_sep = true | false;
+///             allow_key_whitespace = true; // optional, default false
 ///             end       = byte;
 ///             key   => key_field,
 ///             value => value_field,
@@ -200,6 +201,11 @@ use crate::strip::{flatten_invisible, strip};
 ///     fallback => field [div];    // plain-text runs → Vec<Span>
 /// }
 /// ```
+///
+/// `allow_key_whitespace` trims space, tab, CR and LF immediately before
+/// `eq`, within the current key segment. The full parser can then use an
+/// opaque span ending there as the key. After `eq`, only `allow_sep` controls
+/// whether leading `sep` bytes are skipped.
 ///
 /// ## `lines { ... }` section
 ///

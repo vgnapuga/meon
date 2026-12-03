@@ -112,6 +112,7 @@ pub(crate) enum StandaloneRule {
         eq: Literal,
         end: Literal,
         allow_sep: bool,
+        allow_key_whitespace: bool,
         ty: TS2,
         kf: Ident,
         vf: Ident,

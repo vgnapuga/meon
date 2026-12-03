@@ -201,6 +201,8 @@
 //! opaque `symmetric` rule (a quoted key), of an opaque `asymmetric` rule, or
 //! of a `chained` rule with both components opaque, its prefix included —
 //! that span with its delimiters is the key, `sep` bytes inside it included.
+//! With `allow_key_whitespace = true`, space, tab, CR and LF are trimmed
+//! before `eq`, within the same inline run.
 //! Otherwise the key is the word before `eq`: the scan stops at `sep`, `tab`,
 //! `eol` and at the end of an earlier opaque span. The value starts after `eq` (skipping
 //! `sep` when `allow_sep`) and is tracked by a stack frame; a second `eq`
@@ -500,6 +502,7 @@ macro_rules! parse_inline {
              $( key_value: $kv_ty:ident {
                  eq        = $kv_eq:literal ;
                  allow_sep = $kv_allow:ident ;
+                 $( allow_key_whitespace = $kv_key_ws:ident ; )?
                  end       = $kv_end:literal ;
                  key       => $kv_kf:ident ,
                  value     => $kv_vf:ident ,
@@ -516,7 +519,7 @@ macro_rules! parse_inline {
             sy_rules = [$($sr)* $( ($sb, $pi, { $( $sn => $sf ),* }) )*]
             as_rules = [$($ar)* $( ($ao, $ac, $abal, $api, { $( $an => $af ),* }) )*]
             ch_rules = [$($cr)* $( ($co, $cc, $tpi, $tbal, $uo, $uc, $upi, $ubal, $cp, $cpi => $ct, $cu, $ch_ty, $cf) )*]
-            kv_rules = [$($kv)* $( ($kv_eq, $kv_allow, $kv_end, $kv_kf, $kv_vf, $kv_ty, $kv_f) )*]
+            kv_rules = [$($kv)* $( ($kv_eq, $kv_allow, [$($kv_key_ws)?], $kv_end, $kv_kf, $kv_vf, $kv_ty, $kv_f) )*]
             tail = [$($rest)*]
         )
     };
@@ -533,7 +536,7 @@ macro_rules! parse_inline {
         ch_rules = [$( ($co:literal, $cc:literal, $tpi:tt, $tbal:tt, $uo:literal, $uc:literal,
                         $upi:tt, $ubal:tt, $cp:literal, $cpi:ident => $ct:ident, $cu:ident,
                         $ch_ty:ident, $cf:ident) )*]
-        kv_rules = [$( ($kv_eq:literal, $kv_allow:tt, $kv_end:literal,
+        kv_rules = [$( ($kv_eq:literal, $kv_allow:tt, $kv_key_ws:tt, $kv_end:literal,
                         $kv_kf:ident, $kv_vf:ident, $kv_ty:ident, $kv_f:ident) )*]
         tail = []
     ) => {
@@ -545,7 +548,7 @@ macro_rules! parse_inline {
             as_rules = [$( $ao, $ac, $abal, $api, { $( $an => $af ),* } )*]
             ch_rules = [$( $co, $cc, $tpi, $tbal, $uo, $uc, $upi, $ubal, $cp,
                            $cpi => $ct, $cu, $ch_ty, $cf )*]
-            kv_rules = [$( $kv_eq, $kv_allow, $kv_end, $kv_kf, $kv_vf, $kv_ty, $kv_f )*]
+            kv_rules = [$( $kv_eq, $kv_allow, $kv_key_ws, $kv_end, $kv_kf, $kv_vf, $kv_ty, $kv_f )*]
         )
     };
 
@@ -564,7 +567,7 @@ macro_rules! parse_inline {
         ch_rules = [$( $co:literal, $cc:literal, $tpi:tt, $tbal:tt, $uo:literal, $uc:literal,
                        $upi:tt, $ubal:tt, $cp:literal, $cpi:ident => $ct:ident, $cu:ident,
                        $ch_ty:ident, $cf:ident )*]
-        kv_rules = [$( $kv_eq:literal, $kv_allow:tt, $kv_end:literal,
+        kv_rules = [$( $kv_eq:literal, $kv_allow:tt, [$($kv_key_ws:ident)?], $kv_end:literal,
                        $kv_kf:ident, $kv_vf:ident, $kv_ty:ident, $kv_f:ident )*]
     ) => {{
         let src: &[u8] = $src;
@@ -1791,12 +1794,10 @@ macro_rules! parse_inline {
                     // key, `eq` and value stay in the current text.
                     if !_top_is_kv && fdepth < $maxn {
                         // Key: back-scan from `eq`, clamped to _kv_seg_start.
-                        let mut key_end = delim_start as usize;
-                        if $kv_allow {
-                            while key_end > _kv_seg_start && src[key_end - 1] == $sep {
-                                key_end -= 1;
-                            }
-                        }
+                        let key_end = $crate::engine::text_parser::standalone::key_value::trim_key_end(
+                            src, _kv_seg_start, delim_start, $sep, $kv_allow,
+                            false $(|| $kv_key_ws)?,
+                        );
                         let mut ks = key_end;
                         let mut key_floor = _kv_seg_start;
                         let mut key_is_opaque = false;

@@ -7,7 +7,8 @@
 //! shape: sub-rules inside `on_trigger { ... }` in the order `symmetric`,
 //! `asymmetric`, `chained`, `key_value`; `parse_inside` first in a `symmetric`
 //! body and after `balanced` in an `asymmetric` body; the `prefix` last in
-//! a `chained` body; `eq`, `allow_sep`, `end`, `key`, `value` in that order in
+//! a `chained` body; `eq`, `allow_sep`, optional `allow_key_whitespace`,
+//! `end`, `key`, `value` in that order in
 //! a `key_value` body; every setting terminated by `;` and every arm by `,`.
 //!
 //! This pass rewrites what the front-end accepted into that one shape, so the
@@ -235,21 +236,23 @@ fn canonicalize_chained_body(ts: TS2) -> TS2 {
 }
 
 /// Canonicalise a `key_value` body: `eq = ..;`, `allow_sep = ..;`,
-/// `end = ..;`, `key => ..,`, `value => ..,` in that order.
+/// optional `allow_key_whitespace = ..;`, `end = ..;`, `key => ..,`,
+/// `value => ..,` in that order.
 fn canonicalize_kv_body(ts: TS2) -> TS2 {
     let tokens: Vec<TT> = ts.into_iter().collect();
     let (lead, mut units) = split_by_keyword(&tokens, |id| {
         matches!(
             id.to_string().as_str(),
-            "eq" | "allow_sep" | "end" | "key" | "value"
+            "eq" | "allow_sep" | "allow_key_whitespace" | "end" | "key" | "value"
         )
     });
     let rank = |kw: &str| match kw {
         "eq" => 0,
         "allow_sep" => 1,
-        "end" => 2,
-        "key" => 3,
-        _ => 4,
+        "allow_key_whitespace" => 2,
+        "end" => 3,
+        "key" => 4,
+        _ => 5,
     };
     units.sort_by_key(|(kw, _)| rank(kw));
 

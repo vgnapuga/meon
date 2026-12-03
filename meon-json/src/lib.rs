@@ -65,6 +65,8 @@ use meon::define_parser;
 /// One `"key": value` pair. Both fields are raw source spans; recover typed or
 /// unescaped content by interval containment against the other fields.
 pub struct Member {
+    /// The key span. Quoted keys include both quotes and end before any
+    /// whitespace separating the key from the colon.
     pub key: meon::span::Span,
     pub value: meon::span::Span,
 }
@@ -103,9 +105,10 @@ define_parser!(Json {
                 1 => arrays [32],
             }
             key_value: Member {
-                eq        = b':';
-                allow_sep = true;
-                end       = b',';
+                eq                   = b':';
+                allow_sep            = true;
+                allow_key_whitespace = true;
+                end                  = b',';
                 key   => key,
                 value => value,
             } => members [16]

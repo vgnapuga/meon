@@ -56,10 +56,13 @@ fn test_02_members() {
         b"a:1,,b:2",
         b"a: 1\nb: 2",
         b"a:1\n\nb:2",
+        b"\"a\" \t\r\n :\t2",
     ] {
         let (full, find) = members(src);
         assert_eq!(find, full, "{:?}", String::from_utf8_lossy(src));
     }
     let (_, find) = members(b"a\\:b,c:d");
     assert_eq!(find, vec![(Span::new(0, 6), Span::new(7, 8))]);
+    let (_, find) = members(b"\"a\" \t\r\n :\t2");
+    assert_eq!(find, vec![(Span::new(0, 3), Span::new(9, 11))]);
 }

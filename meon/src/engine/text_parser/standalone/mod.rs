@@ -122,7 +122,7 @@ pub mod symmetric;
 /// | `asymmetric_balanced(open, close)`               | `find_<field>`   | [`AsymmetricBalancedIter`] |
 /// | `asymmetric_stack(open, close, balanced)`        | `find_<field>`   | [`AsymmetricStackIter`] |
 /// | `chained(o1,c1,tb,o2,c2,ub,tr,prefix,Type,..)`   | `find_<field>`   | [`ChainedIter`]         |
-/// | `kv(eq, end, allow, Type, kf, vf)`               | `find_<field>`   | [`KvIter`]              |
+/// | `kv(eq, end, allow, Type, kf, vf, key_ws)`        | `find_<field>`   | [`KvIter`]              |
 /// | `line_marker(byte, max, Type, var, rule)`        | `find_<field>`   | [`LineMarkerIter`]      |
 /// | `line_uniform((pat), min, Type, var, rule)`      | `find_<field>`   | [`LineUniformIter`]     |
 /// | `fence((pat), min)`                              | `find_<field>`   | [`FenceIter`]           |
@@ -495,7 +495,7 @@ macro_rules! define_standalone_fns {
     };
 
     (@fns sep=$sep:tt eol=$eol:tt lb=$lb:tt tab=$tab:tt esc=$esc:tt maxn=$maxn:tt lim=($max_inline:tt, $max_line:tt, $max_block:tt) check=$check:tt, off=$off:tt ;
-     kv($eq:literal, $end:literal, $allow:ident, $ty:ty, $kf:ident, $vf:ident) => $field:ident ; $($rest:tt)*) => {
+     kv($eq:literal, $end:literal, $allow:ident, $ty:ty, $kf:ident, $vf:ident $(, $key_ws:ident)?) => $field:ident ; $($rest:tt)*) => {
         $crate::pastey::paste! {
             #[allow(missing_docs)]
             pub fn [<find_ $field>](
@@ -510,7 +510,7 @@ macro_rules! define_standalone_fns {
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = $ty> + '_ {
                 $crate::define_standalone_fns!(@filter $max_inline, $crate::KvIter::new(source, $eq, $end, $allow, $lb, $sep, $tab, $esc, $maxn,
-                    |$kf, $vf| $ty { $kf, $vf }), |el: &$ty| (el.$vf.end - el.$kf.start))
+                    |$kf, $vf| $ty { $kf, $vf })$(.with_key_whitespace($key_ws))?, |el: &$ty| (el.$vf.end - el.$kf.start))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
