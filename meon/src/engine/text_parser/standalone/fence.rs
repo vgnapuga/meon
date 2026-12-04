@@ -40,6 +40,7 @@ where
     nn: usize,
     streaming: bool,
     offset: core::marker::PhantomData<O>,
+    content_limit: Option<u64>,
 }
 
 impl<'a, M> FenceIter<'a, M>
@@ -104,7 +105,15 @@ where
             nn,
             streaming,
             offset: core::marker::PhantomData,
+            content_limit: None,
         }
+    }
+
+    /// Apply a cap to the bytes between the opening and closing lines.
+    #[doc(hidden)]
+    pub fn with_content_limit(mut self, limit: Option<u64>) -> Self {
+        self.content_limit = limit;
+        self
     }
 
     /// The next line start at or after `self.pos` whose first byte is a
@@ -163,13 +172,14 @@ where
             }
 
             let fence_count = c;
-            let mut search = if le < len { le + 1 } else { len };
+            let body_start = if le < len { le + 1 } else { len };
+            let mut search = body_start;
 
             // Close search: only the opener's byte at line starts is a
             // candidate; content lines are skipped by the memchr stream.
-            let fence_end = loop {
+            let (fence_end, body_end) = loop {
                 let Some(r) = memchr::memchr(byte, &src[search..]) else {
-                    break len;
+                    break (len, len);
                 };
                 let q = search + r;
                 if q > 0 && src[q - 1] != self.eol {
@@ -185,12 +195,18 @@ where
                 let cle = find_line_end(src, j, self.eol);
                 let ce = self.breaks.content_end(src, j, cle);
                 if cc >= fence_count && src[j..ce].iter().all(|&b| b == self.sep || b == self.tab) {
-                    break if cle < len { cle + 1 } else { len };
+                    break (if cle < len { cle + 1 } else { len }, q);
                 }
                 search = if cle < len { cle + 1 } else { len };
             };
 
             self.pos = fence_end;
+            if self
+                .content_limit
+                .is_some_and(|limit| (body_end - body_start) as u64 > limit)
+            {
+                continue;
+            }
             return Some(Span::<O>::from_usize(p, fence_end));
         }
     }

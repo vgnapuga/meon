@@ -148,16 +148,21 @@ pub use crate::parse_block;
 /// The three `max_*_span` values are optional tokens: `[]` means no cap and
 /// generates no check, fallback or reparse code; `[N]` enables the cap.
 /// `define_parser!` normalizes `0` and the selected offset type's maximum to
-/// `[]`. A cap is measured on the clean span, `end - start` without
-/// delimiters. For a `chained` match, the inline cap uses the sum of both
-/// content spans' lengths.
+/// `[]`. Each cap counts bytes of the rule's content, excluding its own
+/// delimiters and skipped separators. `chained` and `key_value` sum the
+/// lengths of their two components. `line_simple` has no content.
+/// A fence counts the body between the fence lines, including its line
+/// endings. Continuation prefixes recognized by the parser are excluded from
+/// content length. Paragraphs and continuation blocks exclude their
+/// terminating line ending.
 ///
 /// A span longer than its cap is not emitted. An inline transparent span
 /// keeps its inner spans and text; an inline `parse_inside = false` span and a
 /// `chained` element are reparsed inside; a `key_value` pair is dropped
 /// without reparse; a line or block item span goes to `blocks { fallback =>
 /// ... }`; an over-long fence is reparsed as paragraph runs and is no longer
-/// opaque.
+/// opaque. A plain paragraph longer than the block cap has no block span;
+/// its inline scan still runs.
 ///
 /// # Known limitations
 ///
@@ -410,12 +415,17 @@ macro_rules! parse_text {
             let mut cont_run: Option<(usize, usize, usize)> = None;
             let mut cont_bytes: [u8; $maxn] = [0u8; $maxn];
 
+            let paragraph_content_end = |start, end| {
+                $crate::engine::text_parser::standalone::cont::block_content_end(
+                    src, start, end, $crate::LineBreaks::new($eol, $crlf, &[]),
+                )
+            };
+
             macro_rules! close_para {
-                () => {
+                ($end:expr) => {
                     if let Some(s) = para_start.take() {
-                        $crate::pastey::paste! {
-                            state.[<push_ $para>]($crate::span::Span::<$off>::from_usize(s as usize, pos));
-                        }
+                        $crate::parse_text!(@push_paragraph
+                            $max_block, state, $para, s, $end, paragraph_content_end, __span!(s, $end));
                     }
                 };
             }
@@ -423,16 +433,9 @@ macro_rules! parse_text {
             macro_rules! flush_para_inline {
                 ($end:expr) => {
                     if let Some(s) = para_start {
-                        let _ps = s as usize;
-                        let mut _pe = $end as usize;
-                        if _pe > _ps && src[_pe - 1] == $eol {
-                            _pe -= 1;
-                            if $crlf && _pe > _ps && src[_pe - 1] == b'\r' {
-                                _pe -= 1;
-                            }
-                        }
-                        if _ps < _pe {
-                            scan_para_run(&mut state, src, _ps, _pe);
+                        let end = paragraph_content_end(s, $end);
+                        if s < end {
+                            scan_para_run(&mut state, src, s, end);
                         }
                     }
                 };
@@ -513,7 +516,7 @@ macro_rules! parse_text {
                 {
                     flush_cont!();
                     flush_para_inline!(pos);
-                    close_para!();
+                    close_para!(pos);
 
                     let is_fence = if $maxn == 1 {
                         _active_depth > 0 && _active_stack[0].0 != 0
@@ -524,7 +527,8 @@ macro_rules! parse_text {
                     if !is_fence {
                         $crate::parse_text!(@close_stack _active_stack, _active_depth, state, src, pos,
                             max_block = $max_block, max_inline = $max_inline,
-                            para = $para, reparse = $reparse, eol = $eol, maxn = $maxn ;
+                            para = $para, reparse = $reparse, eol = $eol, crlf = $crlf,
+                            sep = $sep, tab = $tab, maxn = $maxn ;
                             block_simple { $($sr)* } block { $($br)* });
                     }
                     pos = next_line_start;
@@ -567,13 +571,13 @@ macro_rules! parse_text {
                         nl = next_line_start,
                         sep = $sep, tab = $tab, max_nest = $maxn,
                         max_block = $max_block, max_inline = $max_inline,
-                        para = $para, reparse = $reparse, eol = $eol ;
+                        para = $para, reparse = $reparse, eol = $eol, crlf = $crlf ;
                         block_simple { $($sr)* } block { $($br)* }
                     ) {
                         Some((opened, cs)) => {
                             if opened {
                                 flush_para_inline!(pos);
-                                close_para!();
+                                close_para!(pos);
                             }
                             block_hit = Some((opened, cs));
                             pos = cs;
@@ -599,7 +603,7 @@ macro_rules! parse_text {
                     ) {
                         Some(cs) => {
                             flush_para_inline!(pos);
-                            close_para!();
+                            close_para!(pos);
                             pos = cs;
 
                             if cs >= current_line_end {
@@ -716,14 +720,11 @@ macro_rules! parse_text {
 
             flush_cont!();
             flush_para_inline!(len);
-            if let Some(s) = para_start {
-                $crate::pastey::paste! {
-                    state.[<push_ $para>]($crate::span::Span::<$off>::from_usize(s as usize, len));
-                }
-            }
+            close_para!(len);
             $crate::parse_text!(@close_stack _active_stack, _active_depth, state, src, len,
                 max_block = $max_block, max_inline = $max_inline,
-                para = $para, reparse = $reparse, eol = $eol, maxn = $maxn ;
+                para = $para, reparse = $reparse, eol = $eol, crlf = $crlf,
+                sep = $sep, tab = $tab, maxn = $maxn ;
                 block_simple { $($sr)* } block { $($br)* });
 
             state.into_content(source)
@@ -829,29 +830,33 @@ macro_rules! parse_text {
         $crate::pastey::paste! { $st.[<push_ $field>]($span); }
     };
 
+    (@push_paragraph [], $state:ident, $field:ident, $start:expr, $end:expr, $content_end:ident, $span:expr) => {
+        $crate::pastey::paste! {
+            $state.[<push_ $field>]($span);
+        }
+    };
+    (@push_paragraph [$limit:literal], $state:ident, $field:ident, $start:expr, $end:expr, $content_end:ident, $span:expr) => {
+        if ($content_end($start, $end) - $start) as u64 <= $limit {
+            $crate::parse_text!(@push_paragraph [], $state, $field, $start, $end, $content_end, $span);
+        }
+    };
+
     // Close every still-open block frame at end of input (or, gated by the
     // caller, on a blank line), top → down. Each frame's span is dispatched to
     // the field of the rule that opened it by `parse_block!`'s `@close_frame`
     // arm.
     (@close_stack $stack:ident, $depth:ident, $st:ident, $src:ident, $pos:expr,
         max_block = $max_block:tt, max_inline = $max_inline:tt,
-        para = $para:ident, reparse = $reparse:tt, eol = $eol:literal, maxn = $maxn:literal ;
+        para = $para:ident, reparse = $reparse:tt, eol = $eol:literal, crlf = $crlf:ident,
+        sep = $sep:literal, tab = $tab:literal, maxn = $maxn:literal ;
         block_simple { $($sr:tt)* } block { $($br:tt)* }
     ) => {
         while $depth > 0 {
             $depth -= 1;
-            let (_c2, _s2) = $stack[$depth];
-            let mut _cont_bytes: [u8; $maxn] = [0u8; $maxn];
-            let mut _cont_depth = 0usize;
-            while _cont_depth < $depth && $stack[_cont_depth].0 == 0 {
-                _cont_bytes[_cont_depth] = $src[$stack[_cont_depth].1 as usize];
-                _cont_depth += 1;
-            }
             $crate::parse_block!(@close_frame
-                $st, $src, $pos, _c2, _s2,
-                max_block = $max_block,
-                para = $para, reparse = $reparse, eol = $eol,
-                closed = false, contb = &_cont_bytes, contd = _cont_depth ; $($sr)*);
+                $st, $src, $pos, $pos, $stack, $depth,
+                ($max_block, $para, $reparse, $eol, $crlf, $sep, $tab, $maxn) ;
+                $($sr)*);
         }
     };
 }

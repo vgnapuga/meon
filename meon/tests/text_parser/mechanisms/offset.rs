@@ -214,16 +214,18 @@ mod u16_grammar {
         );
 
         let rules: Vec<(Marker, Span<u16>)> = U16Parser::find_rules(src).unwrap().collect();
-        assert_eq!(rules.len(), 1);
-        assert_eq!(rules[0].0.byte, b'_');
+        assert_eq!(rules.len(), 2);
+        assert!(rules.iter().all(|(m, _)| m.byte == b'_'));
         assert_eq!(rules[0].1, Span::<u16>::from_parts(11, 14));
-        assert_eq!(U16Parser::find_context_rules(src, &ctx).unwrap().count(), 1);
+        assert_eq!(rules[1].1, Span::<u16>::from_parts(15, 19));
+        assert_eq!(U16Parser::find_context_rules(src, &ctx).unwrap().count(), 2);
+        assert_eq!(U16Parser::parse(src).unwrap().rules.len(), 2);
 
         assert_eq!(
-            U16Parser::find_quotes(b"> x\n\n> long")
+            U16Parser::find_quotes(b"> xxxx\n\n> xxxxx")
                 .unwrap()
                 .collect::<Vec<_>>(),
-            [Span::<u16>::from_parts(0, 4)],
+            [Span::<u16>::from_parts(0, 7)],
         );
     }
 }

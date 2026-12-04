@@ -214,6 +214,8 @@
 //! run. An `end` byte the value start skipped as `sep` closes nothing. When
 //! the value is a container, the value span includes the brackets and the
 //! container's own span lies strictly inside it.
+//! The inline cap counts the sum of the key and value spans, excluding the
+//! pair's own delimiters and the whitespace skipped around `eq`.
 //!
 //! # Limitations
 //!
@@ -750,13 +752,36 @@ macro_rules! parse_inline {
             }};
         }
         #[allow(unused_macros)]
+        macro_rules! content_len {
+            ($s:expr, $e:expr) => {
+                $crate::parse_inline!(@content_len $holes, src, $s as usize, $e as usize,
+                    $eol, $crl, $sep, $tab)
+            };
+        }
+        #[allow(unused_macros)]
         macro_rules! over_limit {
-            ([], $s:expr, $e:expr) => {
+            ($cap:tt, $s:expr, $e:expr) => {
+                over_limit!($cap; content_len!($s, $e))
+            };
+            ([]; $len:expr) => {
                 false
             };
-            ([$n:literal], $s:expr, $e:expr) => {{
+            ([$n:literal]; $len:expr) => {{
                 let limit: u64 = $n;
-                (((($e) as usize) - (($s) as usize)) as u64) > limit
+                ($len as u64) > limit
+            }};
+        }
+        #[allow(unused_macros)]
+        macro_rules! push_kv {
+            ($field:ident, $ty:ident, $key:ident, $value:ident,
+             $ks:expr, $ke:expr, $vs:expr, $ve:expr) => {{
+                let key = __span!($ks, $ke);
+                let value = __span!($vs, $ve);
+                if !over_limit!($max_inline; content_len!($ks, $ke) + content_len!($vs, $ve)) {
+                    $crate::pastey::paste! {
+                        $state.[<push_ $field>]($ty { $key: key, $value: value });
+                    }
+                }
             }};
         }
         #[allow(unused_macros)]
@@ -1018,26 +1043,8 @@ macro_rules! parse_inline {
                     } else {
                         delim_start as $off
                     };
-                    $crate::parse_inline!(@choose $max_inline,
-                        {
-                            $crate::pastey::paste! {
-                                $state.[<push_ $kv_f>]($kv_ty {
-                                    $kv_kf: __span!(_ks, _ke),
-                                    $kv_vf: __span!(_vs, _ve),
-                                });
-                            }
-                        },
-                        {
-                            if !over_limit!($max_inline, _ks, _ve) {
-                                $crate::pastey::paste! {
-                                    $state.[<push_ $kv_f>]($kv_ty {
-                                        $kv_kf: __span!(_ks, _ke),
-                                        $kv_vf: __span!(_vs, _ve),
-                                    });
-                                }
-                            }
-                        }
-                    );
+                    push_kv!($kv_f, $kv_ty, $kv_kf, $kv_vf,
+                        _ks, _ke, _vs, _ve);
                     pop_frame!();
                     _kv_seg_start = pos;
                     _kv_hit = true;
@@ -1134,30 +1141,8 @@ macro_rules! parse_inline {
                                         let (_ks, _ke, _vs) = kv_pending[fdepth - 1];
                                         $(
                                             if _top_b == $kv_end {
-                                                $crate::parse_inline!(@choose $max_inline,
-                                                    {
-                                                        $crate::pastey::paste! {
-                                                            $state.[<push_ $kv_f>]($kv_ty {
-                                                                $kv_kf: __span!(_ks, _ke),
-                                                                $kv_vf: __span!(_vs, _close_char_pos),
-                                                            });
-                                                        }
-                                                    },
-                                                    {
-                                                        if !over_limit!(
-                                                            $max_inline,
-                                                            _ks,
-                                                            _close_char_pos
-                                                        ) {
-                                                            $crate::pastey::paste! {
-                                                                $state.[<push_ $kv_f>]($kv_ty {
-                                                                    $kv_kf: __span!(_ks, _ke),
-                                                                    $kv_vf: __span!(_vs, _close_char_pos),
-                                                                });
-                                                            }
-                                                        }
-                                                    }
-                                                );
+                                                push_kv!($kv_f, $kv_ty, $kv_kf, $kv_vf,
+                                                    _ks, _ke, _vs, _close_char_pos);
                                             }
                                         )*
                                         pop_frame!();
@@ -1334,11 +1319,9 @@ macro_rules! parse_inline {
                                 text_start = pos;
                             },
                             {
-                                let content_len = $crate::engine::text_parser::standalone::chained::chain_content_len(
-                                    ch_first_start as usize, ch_saved_first_end as usize,
-                                    ch_second_start as usize, _cu_end,
-                                );
-                                if over_limit!($max_inline, 0, content_len) {
+                                let content_len = content_len!(ch_first_start, ch_saved_first_end)
+                                    + content_len!(ch_second_start, _cu_end);
+                                if over_limit!($max_inline; content_len) {
                                     if text_start < pos {
                                         push_il!($tx,
                                             __span!(
@@ -1439,10 +1422,8 @@ macro_rules! parse_inline {
                                     _kv_opaque = Some((real_start, cu_end + 1));
                                 },
                                 {
-                                    let content_len = $crate::engine::text_parser::standalone::chained::chain_content_len(
-                                        pos, ct_end, ct_end + 2, cu_end,
-                                    );
-                                    if over_limit!($max_inline, 0, content_len) {
+                                    let content_len = content_len!(pos, ct_end) + content_len!(ct_end + 2, cu_end);
+                                    if over_limit!($max_inline; content_len) {
                                         push_il!($tx, __span!(
                                             real_start, pos));
                                         call_reparse!($reparse, &mut *$state, $src, pos, cu_end,
@@ -1857,26 +1838,8 @@ macro_rules! parse_inline {
             $(
                 if _fb == $kv_end {
                     let (_ks, _ke, _vs) = kv_pending[fdepth];
-                    $crate::parse_inline!(@choose $max_inline,
-                        {
-                            $crate::pastey::paste! {
-                                $state.[<push_ $kv_f>]($kv_ty {
-                                    $kv_kf: __span!(_ks, _ke),
-                                    $kv_vf: __span!(_vs, parse_end),
-                                });
-                            }
-                        },
-                        {
-                            if !over_limit!($max_inline, _ks, parse_end) {
-                                $crate::pastey::paste! {
-                                    $state.[<push_ $kv_f>]($kv_ty {
-                                        $kv_kf: __span!(_ks, _ke),
-                                        $kv_vf: __span!(_vs, parse_end),
-                                    });
-                                }
-                            }
-                        }
-                    );
+                    push_kv!($kv_f, $kv_ty, $kv_kf, $kv_vf,
+                        _ks, _ke, _vs, parse_end);
                     _matched_kv = true;
                 }
             )*
@@ -1931,6 +1894,17 @@ macro_rules! parse_inline {
     // the content of the line starting at `$ls` begins past them: each    //
     // marker byte of `$cs[..$cd]`, then one optional `sep`/`tab`.         //
     // ------------------------------------------------------------------ //
+    (@content_len [], $src:ident, $start:expr, $end:expr,
+        $eol:literal, $crlf:tt, $sep:literal, $tab:literal) => {
+        $end - $start
+    };
+    (@content_len [$markers:ident, $depth:expr], $src:ident, $start:expr, $end:expr,
+        $eol:literal, $crlf:tt, $sep:literal, $tab:literal) => {
+        $crate::engine::text_parser::standalone::cont::marked_content_len(
+            &$src[$start..$end], &[], &$markers[..$depth],
+            $crate::LineBreaks::new($eol, $crlf, &[]), $sep, $tab,
+        )
+    };
     (@cdepth []) => { 0usize };
     (@cdepth [$cs:ident, $cd:expr]) => { $cd };
     (@cskip [], $src:ident, $ls:ident, $end:expr, $sep:literal, $tab:literal) => {};

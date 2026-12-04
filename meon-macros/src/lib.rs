@@ -117,10 +117,13 @@ use crate::strip::{flatten_invisible, strip};
 /// | `offset`          | Default `u32`. Span offset type: `u8`, `u16`, `u32` or `u64`.|
 /// | `max_nest`        | Default `1`. Shared nesting cap of the inline stack and     |
 /// |                   | the block stack (`cont` / `fence`). At `1` nothing nests.   |
-/// | `max_inline_span` | Default absent. Longest emitted inline span, in bytes.      |
-/// | `max_line_span`   | Default absent. Longest emitted line span, in bytes.        |
-/// | `max_block_span`  | Default absent. Longest emitted block span, in bytes.       |
-/// | `max_input_bytes` | Default absent. Longest accepted source, in bytes.          |
+/// | `max_inline_span` | Default absent. Maximum inline content length, in bytes.      |
+/// | `max_line_span`   | Default absent. Maximum line content length, in bytes.        |
+/// | `max_block_span`  | Default absent. Maximum block content length, in bytes.       |
+/// | `max_input_bytes` | Default absent. Maximum length of the raw input, in bytes. |
+///
+/// The span caps count content bytes with the matching rule's delimiters and
+/// skipped separators excluded. Reported spans can still include that syntax.
 ///
 /// `offset` selects the type of every generated `Span` and the hard upper
 /// bound on the input. `u8`/`u16`/`u32` use that type for span offsets; `u64`
@@ -129,9 +132,12 @@ use crate::strip::{flatten_invisible, strip};
 /// when called through an `_unchecked` method. The content's `source` field
 /// still borrows the entire input.
 ///
-/// The span caps are measured on the clean span — `end - start` of the
-/// stored `Span`, without delimiters. For `chained`, the inline cap uses the
-/// sum of both content spans' lengths, excluding the prefix and delimiters.
+/// The inline cap for `chained` and `key_value` uses the sum of both content
+/// spans' lengths. `line_simple` has no content. Fences count the body between
+/// their opening and closing lines. Continuation prefixes recognized by the
+/// parser are excluded from content length. Paragraphs and continuation blocks
+/// exclude their terminating line ending.
+///
 /// `0` and the selected offset type's maximum mean absent: no check is
 /// generated. A value above that maximum is
 /// a compile error. When a cap is absent, the corresponding checks and
@@ -151,7 +157,8 @@ use crate::strip::{flatten_invisible, strip};
 /// - a `chained` element is dropped and its interior is reparsed;
 /// - a `key_value` pair is dropped and is not reparsed;
 /// - a line or block item span goes to `blocks { fallback => ... }`;
-/// - an over-long fence is reparsed as paragraph runs and no longer opaque.
+/// - an over-long fence is reparsed as paragraph runs and no longer opaque;
+/// - a plain paragraph's block span is omitted but its inline scan still runs.
 ///
 /// A line of `sep` and `tab` bytes alone is as blank as an empty line: it
 /// ends a paragraph and closes the open blocks, outside a fence.
@@ -484,8 +491,8 @@ fn expand(input: TS2) -> Result<TS2> {
     let pt_lines: Vec<_> = strip(lines_ts).into_iter().collect();
     let pt_blocks: Vec<_> = strip(blocks_ts).into_iter().collect();
 
-    // A reparse helper is emitted only when an inline cap is configured. It
-    // scans an oversized opaque construct's interior with the same grammar.
+    // An inline or block cap can require scanning the interior of an
+    // oversized opaque construct with the same grammar.
     let reparse_helper = Ident::new(&format!("__meon_reparse_{}", name), name.span());
     let has_inline_limit = limits.max_inline_span.is_some() || limits.max_block_span.is_some();
     let reparse_fn = if let (Some(tx), true) = (&cf.inline_fallback, has_inline_limit) {

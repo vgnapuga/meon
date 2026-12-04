@@ -68,6 +68,13 @@
 //!   continuation just closed; in the latter case the depth has changed and
 //!   `parse_text!` re-runs from the same line start to reprocess the remainder.
 //!
+//! # Span limit
+//!
+//! The block cap counts item content after the marker, fence bodies between
+//! the fence lines, and continuation content after its prefixes. The
+//! terminating line ending of a continuation block is excluded. The span
+//! of a fence or continuation block still covers its original source bytes.
+//!
 //! # Grammar integration
 //!
 //! The macro consumes the `blocks { ... }` section after `strip`. Two sub-sections:
@@ -138,6 +145,23 @@ macro_rules! parse_block {
         block_simple { $($sr:tt)* }
         block        { $($br:tt)* }
     ) => {{
+        $crate::parse_block!(
+            $stack, $depth, $state, $src, $pos, $le, nl = $nl,
+            sep = $sep, tab = $tab, max_nest = $maxn,
+            max_block = $max_block, max_inline = $max_inline,
+            para = $para, reparse = $reparse, eol = $eol, crlf = false ;
+            block_simple { $($sr)* }
+            block        { $($br)* }
+        )
+    }};
+    (
+        $stack:ident, $depth:ident, $state:ident, $src:ident, $pos:expr, $le:expr, nl = $nl:expr,
+        sep = $sep:literal, tab = $tab:literal, max_nest = $maxn:literal,
+        max_block = $max_block:tt, max_inline = $max_inline:tt,
+        para = $para:ident, reparse = $reparse:tt, eol = $eol:literal, crlf = $crlf:ident ;
+        block_simple { $($sr:tt)* }
+        block        { $($br:tt)* }
+    ) => {{
         let src: &[u8] = $src;
         macro_rules! __span {
             ($a:expr, $b:expr) => {
@@ -178,12 +202,10 @@ macro_rules! parse_block {
                     let mut _j = $depth;
                     while _j > _fi {
                         _j -= 1;
-                        let (_c2, _s2) = $stack[_j];
                         $crate::parse_block!(@close_frame
-                            $state, src, pos, _c2, _s2,
-                            max_block = $max_block,
-                            para = $para, reparse = $reparse, eol = $eol,
-                            closed = false, contb = &[], contd = 0 ; $($sr)*);
+                            $state, src, pos, pos, $stack, _j,
+                            ($max_block, $para, $reparse, $eol, $crlf, $sep, $tab, $maxn) ;
+                            $($sr)*);
                     }
                     $depth = _fi;
                     _peel_broke = true;
@@ -195,17 +217,10 @@ macro_rules! parse_block {
                 let mut _fc: usize = 0;
                 while _i < le && src[_i] == _ab { _fc += 1; _i += 1; }
                 if _fc >= _ac && src[_i..le].iter().all(|&b| b == $sep || b == $tab) {
-                    let mut _cont_bytes: [u8; $maxn] = [0u8; $maxn];
-                    let mut _cont_depth = 0usize;
-                    while _cont_depth < $depth - 1 && $stack[_cont_depth].0 == 0 {
-                        _cont_bytes[_cont_depth] = src[$stack[_cont_depth].1 as usize];
-                        _cont_depth += 1;
-                    }
                     $crate::parse_block!(@close_frame
-                        $state, src, nl, _ac, _astart,
-                        max_block = $max_block,
-                        para = $para, reparse = $reparse, eol = $eol,
-                        closed = true, contb = &_cont_bytes, contd = _cont_depth ; $($sr)*);
+                        $state, src, nl, pos, $stack, $depth - 1,
+                        ($max_block, $para, $reparse, $eol, $crlf, $sep, $tab, $maxn) ;
+                        $($sr)*);
                     $depth -= 1;
                 }
                 // Closed or not, the fence line is fully consumed.
@@ -286,12 +301,6 @@ macro_rules! parse_block {
     (@choose [$n:literal], $normal:block, $limited:block) => {
         $limited
     };
-    (@over [], $s:expr, $e:expr) => {
-        false
-    };
-    (@over [$n:literal], $s:expr, $e:expr) => {
-        ((($e) as usize) - (($s) as usize)) > $n as usize
-    };
     (@reparse [], $st:ident, $src:ident, $s:expr, $e:expr, $cb:expr, $cd:expr) => {};
     (@reparse [$f:ident], $st:ident, $src:ident, $s:expr, $e:expr, $cb:expr, $cd:expr) => {
         $f(&mut $st, $src, $s, $e, 0, $cb, $cd, true);
@@ -303,7 +312,7 @@ macro_rules! parse_block {
     };
     (@push_block [$n:literal], $st:ident, $field:ident, $para:ident, $meta:expr, $span:expr) => {{
         let _span = $span;
-        if _span.len_usize() > $n as usize {
+        if _span.len_usize() as u64 > $n {
             $crate::pastey::paste! {
                 $st.[<push_ $para>](_span);
             }
@@ -313,116 +322,118 @@ macro_rules! parse_block {
             }
         }
     }};
-    (@push_simple_block [], $st:ident, $field:ident, $para:ident, $span:expr) => {
-        $crate::pastey::paste! {
-            $st.[<push_ $field>]($span);
+    (@frame_markers $stack:ident, $src:ident, $depth:expr, $maxn:literal) => {{
+        let mut bytes = [0u8; $maxn];
+        for i in 0..$depth {
+            bytes[i] = $src[$stack[i].1];
         }
-    };
-    (@push_simple_block [$n:literal], $st:ident, $field:ident, $para:ident, $span:expr) => {{
-        let _span = $span;
-        if _span.len_usize() > $n as usize {
-            $crate::pastey::paste! {
-                $st.[<push_ $para>](_span);
-            }
-        } else {
-            $crate::pastey::paste! {
-                $st.[<push_ $field>]($span);
-            }
-        }
+        bytes
     }};
 
-    (@close_frame $st:ident, $src:ident, $endpos:expr, $count:expr, $start:expr,
-        max_block = $max_block:tt, para = $para:ident, reparse = $reparse:tt,
-        eol = $eol:literal, closed = $closed:ident,
-        contb = $contb:expr, contd = $contd:expr ;
-        $($sr:tt)*
+    (@close_frame $st:ident, $src:ident, $end:expr, $body_end:expr,
+        $stack:ident, $index:expr, $opts:tt ; $($sr:tt)*
     ) => {{
-        let _fcount: usize = $count;
-        let _fstart: usize = $start;
-        let _fbyte: u8 = $src[_fstart as usize];
-        let mut _fdone = false;
+        let _index = $index;
+        let (_count, _start) = $stack[_index];
+        let _byte = $src[_start];
+        let mut _done = false;
         $crate::parse_block!(@close_frame_inner
-            $st, $src, _fdone, $endpos, _fcount, _fbyte, _fstart,
-            max_block = $max_block, para = $para, reparse = $reparse,
-            eol = $eol, closed = $closed, contb = $contb, contd = $contd ; $($sr)*);
+            $st, $src, _done, $end, $body_end, _count, _byte, _start,
+            $stack, _index, $opts ; $($sr)*);
     }};
-    (@close_frame_inner $st:ident, $src:ident, $done:ident, $endpos:expr, $count:ident, $byte:ident, $start:ident,
-        max_block = $max_block:tt, para = $para:ident, reparse = $reparse:tt,
-        eol = $eol:literal, closed = $closed:ident,
-        contb = $contb:expr, contd = $contd:expr ;
+    (@close_frame_inner $st:ident, $src:ident, $done:ident, $end:expr, $body_end:expr,
+        $count:ident, $byte:ident, $start:ident, $stack:ident, $index:ident,
+        ($limit:tt, $para:ident, $reparse:tt, $eol:literal, $crlf:ident,
+         $sep:literal, $tab:literal, $maxn:literal) ;
         cont($cb:literal) => $field:ident $($rest:tt)*
     ) => {
         if !$done && $count == 0 && $byte == $cb {
             $done = true;
-            let _span = __span!($start, $endpos);
-            $crate::parse_block!(@push_simple_block $max_block, $st, $field, $para, _span);
+            let _span = __span!($start, $end);
+            $crate::parse_block!(@choose $limit, {
+                $crate::pastey::paste! { $st.[<push_ $field>](_span); }
+            }, {
+                use $crate::engine::text_parser::standalone::cont::{block_content_end, marked_content_len};
+                let breaks = $crate::LineBreaks::new($eol, $crlf, &[]);
+                let end = block_content_end($src, $start, $end, breaks);
+                let markers = $crate::parse_block!(@frame_markers $stack, $src, $index + 1, $maxn);
+                let len = marked_content_len(
+                    &$src[$start..end], &[$byte], &markers[..=$index], breaks, $sep, $tab,
+                );
+                $crate::pastey::paste! {
+                    if $crate::parse_block!(@over_content $limit, len) {
+                        $st.[<push_ $para>](_span);
+                    } else {
+                        $st.[<push_ $field>](_span);
+                    }
+                }
+            });
         }
-        $crate::parse_block!(@close_frame_inner $st, $src, $done, $endpos, $count, $byte, $start,
-            max_block = $max_block, para = $para, reparse = $reparse,
-            eol = $eol, closed = $closed, contb = $contb, contd = $contd ; $($rest)*)
+        $crate::parse_block!(@close_frame_inner
+            $st, $src, $done, $end, $body_end, $count, $byte, $start, $stack, $index,
+            ($limit, $para, $reparse, $eol, $crlf, $sep, $tab, $maxn) ; $($rest)*);
     };
-    (@close_frame_inner $st:ident, $src:ident, $done:ident, $endpos:expr, $count:ident, $byte:ident, $start:ident,
-        max_block = $max_block:tt, para = $para:ident, reparse = $reparse:tt,
-        eol = $eol:literal, closed = $closed:ident,
-        contb = $contb:expr, contd = $contd:expr ;
+    (@close_frame_inner $st:ident, $src:ident, $done:ident, $end:expr, $body_end:expr,
+        $count:ident, $byte:ident, $start:ident, $stack:ident, $index:ident,
+        ($limit:tt, $para:ident, $reparse:tt, $eol:literal, $crlf:ident,
+         $sep:literal, $tab:literal, $maxn:literal) ;
         fence($pat:pat, min = $min:literal) => $field:ident $($rest:tt)*
     ) => {
         if !$done && $count != 0 && matches!($byte, $pat) && $count >= $min {
             $done = true;
-            let _span = __span!($start, $endpos);
-            $crate::parse_block!(@push_simple_block $max_block, $st, $field, $para, _span);
-            $crate::parse_block!(@choose $max_block, {}, {
-            if $crate::parse_block!(@over $max_block, _span.start, _span.end) {
-                let _cs = {
-                    let mut _i = _span.start as usize;
-                    let _end = _span.end as usize;
-                    while _i < _end && $src[_i] != $eol {
-                        _i += 1;
+            let _span = __span!($start, $end);
+            $crate::parse_block!(@choose $limit, {
+                $crate::pastey::paste! { $st.[<push_ $field>](_span); }
+            }, {
+                let body_end = $body_end;
+                let body_start = $crate::memchr::memchr($eol, &$src[$start..body_end])
+                    .map_or(body_end, |i| $start + i + 1);
+                let bytes = $crate::parse_block!(@frame_markers $stack, $src, $index, $maxn);
+                let markers = &bytes[..$index];
+                let len = $crate::engine::text_parser::standalone::cont::marked_content_len(
+                    &$src[body_start..body_end], markers, markers,
+                    $crate::LineBreaks::new($eol, $crlf, &[]), $sep, $tab,
+                );
+                $crate::pastey::paste! {
+                    if $crate::parse_block!(@over_content $limit, len) {
+                        $st.[<push_ $para>](_span);
+                        $crate::parse_block!(@reparse $reparse, $st, $src, body_start, body_end,
+                            markers, markers.len());
+                    } else {
+                        $st.[<push_ $field>](_span);
                     }
-                    if _i < _end { _i + 1 } else { _end }
-                };
-                let _ce = if $closed {
-                    let mut _i = (_span.end as usize).saturating_sub(1);
-                    while _i > _cs && $src[_i - 1] != $eol {
-                        _i -= 1;
-                    }
-                    _i
-                } else {
-                    _span.end as usize
-                };
-                if _cs < _ce {
-                    $crate::parse_block!(@reparse $reparse, $st, $src, _cs, _ce, $contb, $contd);
                 }
-            }
             });
         }
-        $crate::parse_block!(@close_frame_inner $st, $src, $done, $endpos, $count, $byte, $start,
-            max_block = $max_block, para = $para, reparse = $reparse,
-            eol = $eol, closed = $closed, contb = $contb, contd = $contd ; $($rest)*)
+        $crate::parse_block!(@close_frame_inner
+            $st, $src, $done, $end, $body_end, $count, $byte, $start, $stack, $index,
+            ($limit, $para, $reparse, $eol, $crlf, $sep, $tab, $maxn) ; $($rest)*);
     };
-    (@close_frame_inner $st:ident, $src:ident, $done:ident, $e:expr, $c:ident, $b:ident, $s:ident,
-        max_block = $max_block:tt, para = $para:ident, reparse = $reparse:tt,
-        eol = $eol:literal, closed = $closed:ident,
-        contb = $contb:expr, contd = $contd:expr ; , $($r:tt)*) => {
-        $crate::parse_block!(@close_frame_inner $st, $src, $done, $e, $c, $b, $s,
-            max_block = $max_block, para = $para, reparse = $reparse,
-            eol = $eol, closed = $closed, contb = $contb, contd = $contd ; $($r)*)
+    (@close_frame_inner $st:ident, $src:ident, $done:ident, $end:expr, $body_end:expr,
+        $count:ident, $byte:ident, $start:ident, $stack:ident, $index:ident, $opts:tt ;
+        , $($rest:tt)*
+    ) => {
+        $crate::parse_block!(@close_frame_inner
+            $st, $src, $done, $end, $body_end, $count, $byte, $start, $stack, $index, $opts ;
+            $($rest)*)
     };
-    (@close_frame_inner $st:ident, $src:ident, $done:ident, $e:expr, $c:ident, $b:ident, $s:ident,
-        max_block = $max_block:tt, para = $para:ident, reparse = $reparse:tt,
-        eol = $eol:literal, closed = $closed:ident,
-        contb = $contb:expr, contd = $contd:expr ; ; $($r:tt)*) => {
-        $crate::parse_block!(@close_frame_inner $st, $src, $done, $e, $c, $b, $s,
-            max_block = $max_block, para = $para, reparse = $reparse,
-            eol = $eol, closed = $closed, contb = $contb, contd = $contd ; $($r)*)
+    (@close_frame_inner $st:ident, $src:ident, $done:ident, $end:expr, $body_end:expr,
+        $count:ident, $byte:ident, $start:ident, $stack:ident, $index:ident, $opts:tt ;
+        ; $($rest:tt)*
+    ) => {
+        $crate::parse_block!(@close_frame_inner
+            $st, $src, $done, $end, $body_end, $count, $byte, $start, $stack, $index, $opts ;
+            $($rest)*)
     };
-    (@close_frame_inner $st:ident, $src:ident, $done:ident, $e:expr, $c:ident, $b:ident, $s:ident,
-        max_block = $max_block:tt, para = $para:ident, reparse = $reparse:tt,
-        eol = $eol:literal, closed = $closed:ident,
-        contb = $contb:expr, contd = $contd:expr ;) => {
+    (@close_frame_inner $st:ident, $src:ident, $done:ident, $end:expr, $body_end:expr,
+        $count:ident, $byte:ident, $start:ident, $stack:ident, $index:ident, $opts:tt ;
+    ) => {
         let _ = $done;
     };
 
+    (@over_content [$n:literal], $len:expr) => {
+        ($len as u64) > $n
+    };
 
     // ------------------------------------------------------------------ //
     // @open_simple: try to open one fence/cont frame, pushing onto the   //

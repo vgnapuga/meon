@@ -33,7 +33,7 @@ mod limited {
     }
 
     define_parser!(Limited {
-        sep = b' ', eol = b'\n', tab = b'\t', escape = b'\\';
+        sep = b' ', eol = b'\n', tab = b'\t', escape = b'\\', crlf = true;
         limits {
             max_nest = 4;
             max_inline_span = 3;
@@ -41,7 +41,7 @@ mod limited {
             max_block_span = 3;
         }
         inline {
-            on_trigger(b'*', b'`', b'[', b'"') {
+            on_trigger(b'*', b'`', b'[', b'"', b':', b'{', b'}') {
                 symmetric b'*' { parse_inside = true; 1 => italics [40], }
                 symmetric b'`' { parse_inside = false; 1 => codes [40], }
                 symmetric b'"' { parse_inside = false; 1 => strs [40], }
@@ -50,6 +50,7 @@ mod limited {
                     | b'(', b')' | { parse_inside = false; balanced = false; } => url,
                     prefix | b'!' | => is_image,
                 } => links [40]
+                asymmetric b'{', b'}' { balanced = true; parse_inside = true; 1 => objects [40], }
                 key_value: Pair {
                     eq = b':'; allow_sep = true; end = b',';
                     key => key, value => value,
@@ -126,6 +127,51 @@ mod limited {
     }
 
     #[test]
+    fn key_value_cap_excludes_the_pair_delimiters_and_trimmed_spaces() {
+        for (src, count) in [
+            (b"ab   :    c,".as_slice(), 1),
+            (b"ab   :    c".as_slice(), 1),
+            (b"ab   :    cd,".as_slice(), 0),
+        ] {
+            let parsed = LimitedParser::parse_unchecked(src);
+            let found: Vec<_> = LimitedParser::find_pairs_unchecked(src).collect();
+            assert_eq!(parsed.pairs.len(), count, "{src:?}");
+            assert_eq!(found.len(), count, "{src:?}");
+            for (parsed, found) in parsed.pairs.iter().zip(found) {
+                assert_eq!((parsed.key, parsed.value), (found.key, found.value));
+            }
+        }
+    }
+
+    #[test]
+    fn key_value_cap_applies_when_the_container_ends_the_pair() {
+        let src = b"{ab  :   c}";
+        let parsed = LimitedParser::parse_unchecked(src);
+        assert_eq!(parsed.pairs.len(), 1);
+        assert_eq!(txt(src, parsed.pairs[0].key), "ab");
+        assert_eq!(txt(src, parsed.pairs[0].value), "c");
+        assert!(
+            LimitedParser::parse_unchecked(b"{ab  :   cd}")
+                .pairs
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn paragraph_cap_excludes_its_terminating_line_ending() {
+        for (src, kept) in [
+            (b"abc\n".as_slice(), true),
+            (b"abc\r\n\r\n".as_slice(), true),
+            (b"ab\nc\n".as_slice(), false),
+            (b"abcd".as_slice(), false),
+        ] {
+            let parsed = LimitedParser::parse_unchecked(src);
+            assert_eq!(!parsed.paragraphs.is_empty(), kept, "{src:?}");
+            assert!(!parsed.texts.is_empty());
+        }
+    }
+
+    #[test]
     fn line_over_limit_goes_to_block_fallback() {
         let src = b"# abc";
         let c = LimitedParser::parse_unchecked(src);
@@ -154,6 +200,86 @@ mod limited {
         assert_eq!(c.paragraphs.len(), 1);
         assert_eq!(txt(src, c.paragraphs[0]), "> quote\n");
         assert_eq!(txt(src, c.texts[0]), "quote");
+    }
+
+    #[test]
+    fn continuation_cap_excludes_prefixes_and_terminating_crlf() {
+        let src = b"> > a\r\n> > b\r\n\r\n> ccc\r\n\r\n> dddd";
+        let parsed = LimitedParser::parse_unchecked(src);
+        let ctx = LimitedParser::context_unchecked(src);
+        let plain: Vec<_> = LimitedParser::find_blockquotes_unchecked(src).collect();
+        let in_context: Vec<_> =
+            LimitedParser::find_context_blockquotes_unchecked(src, &ctx).collect();
+        assert_eq!(plain.as_slice(), parsed.blockquotes.as_slice());
+        assert_eq!(in_context, plain);
+        assert_eq!(
+            plain.iter().map(|&s| txt(src, s)).collect::<Vec<_>>(),
+            ["> ccc\r\n"],
+        );
+
+        let nested = b"> > a\n> > b\n";
+        let parsed = LimitedParser::parse_unchecked(nested);
+        assert_eq!(
+            LimitedParser::find_blockquotes_unchecked(nested)
+                .collect::<Vec<_>>()
+                .as_slice(),
+            parsed.blockquotes.as_slice(),
+        );
+        assert_eq!(parsed.blockquotes.len(), 1);
+        assert_eq!(txt(nested, parsed.blockquotes[0]), "> a\n> > b\n");
+    }
+
+    #[test]
+    fn fence_cap_counts_only_body_bytes() {
+        for (src, kept) in [
+            (b"```` language\nab\n`````   \t\n".as_slice(), true),
+            (b"``` language\r\na\r\n```\r\n".as_slice(), true),
+            (b"```\nab\r\n```".as_slice(), false),
+            (b"``` language\nabc".as_slice(), true),
+            (b"``` language\n`ab`".as_slice(), false),
+            (b"``` language".as_slice(), true),
+        ] {
+            let parsed = LimitedParser::parse_unchecked(src);
+            let found: Vec<_> = LimitedParser::find_fenced_codes_unchecked(src).collect();
+            let ctx = LimitedParser::context_unchecked(src);
+            assert_eq!(parsed.fenced_codes.len(), usize::from(kept), "{src:?}");
+            assert_eq!(found.as_slice(), parsed.fenced_codes.as_slice(), "{src:?}");
+            if kept {
+                assert_eq!(ctx.spans().len(), 1, "{src:?}");
+            }
+        }
+        let src = b"```\n`ab`";
+        let context = LimitedParser::context_unchecked(src);
+        assert_eq!(context.spans(), &[Span::new(4, 8)]);
+    }
+
+    #[test]
+    fn nested_fence_cap_skips_continuation_prefixes() {
+        for src in [
+            b"> ``` language\n> ab\n> ```".as_slice(),
+            b"> ``` language\r\n> a\r\n> ```".as_slice(),
+            b"> ``` language\n> ab\noutside".as_slice(),
+            b"> ``` language\n> abc".as_slice(),
+        ] {
+            assert_eq!(
+                LimitedParser::parse_unchecked(src).fenced_codes.len(),
+                1,
+                "{src:?}"
+            );
+            assert_eq!(
+                LimitedParser::context_unchecked(src).spans().len(),
+                1,
+                "{src:?}"
+            );
+        }
+        let src = b"> ```\n> `ab`\noutside";
+        let parsed = LimitedParser::parse_unchecked(src);
+        assert!(parsed.fenced_codes.is_empty());
+        assert_eq!(txt(src, parsed.codes[0]), "ab");
+        assert_eq!(
+            LimitedParser::context_unchecked(src).spans(),
+            &[Span::new(8, 12)],
+        );
     }
 
     #[test]
@@ -206,6 +332,24 @@ mod limited {
         let c = LimitedParser::parse_unchecked(src);
         let all: Vec<&str> = c.texts.iter().map(|s| txt(src, *s)).collect();
         assert_eq!(all, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn inline_cap_skips_prefixes_in_a_continuation_run() {
+        let src = b"> *a\n> b*";
+        let parsed = LimitedParser::parse_unchecked(src);
+        let ctx = LimitedParser::context_unchecked(src);
+        assert_eq!(parsed.italics.as_slice(), &[Span::new(3, 8)]);
+        assert_eq!(
+            LimitedParser::find_context_italics_unchecked(src, &ctx).collect::<Vec<_>>(),
+            [Span::new(3, 8)],
+        );
+
+        let src = b"> `a\n> b`";
+        let parsed = LimitedParser::parse_unchecked(src);
+        let ctx = LimitedParser::context_unchecked(src);
+        assert_eq!(parsed.codes.as_slice(), &[Span::new(3, 8)]);
+        assert_eq!(ctx.spans(), &[Span::new(2, 9)]);
     }
 
     #[test]

@@ -2,6 +2,55 @@
 
 use super::common::*;
 
+/// Count bytes after the continuation prefixes of each line, retaining line
+/// endings within the supplied slice. The first line can start inside a
+/// prefix, so its remaining markers are supplied separately.
+#[doc(hidden)]
+pub fn marked_content_len(
+    src: &[u8],
+    first_line_markers: &[u8],
+    markers: &[u8],
+    breaks: LineBreaks,
+    sep: u8,
+    tab: u8,
+) -> usize {
+    if markers.is_empty() && first_line_markers.is_empty() {
+        return src.len();
+    }
+    let mut skipped = 0;
+    let mut ls = 0;
+    let mut prefix = first_line_markers;
+    while ls < src.len() {
+        let eol = find_line_end(src, ls, breaks.eol);
+        let le = breaks.content_end(src, ls, eol);
+        let mut p = ls;
+        for &marker in prefix {
+            if p == le || src[p] != marker {
+                break;
+            }
+            p += 1;
+            if p < le && (src[p] == sep || src[p] == tab) {
+                p += 1;
+            }
+        }
+        skipped += p - ls;
+        ls = eol.saturating_add(1);
+        prefix = markers;
+    }
+    src.len() - skipped
+}
+
+/// Locate the end of a continuation block or paragraph's content, before
+/// the line ending that terminates the block.
+#[doc(hidden)]
+pub fn block_content_end(src: &[u8], start: usize, end: usize, breaks: LineBreaks) -> usize {
+    if end > start && src[end - 1] == breaks.eol {
+        breaks.content_end(src, start, end - 1)
+    } else {
+        end
+    }
+}
+
 /// Iterator over line-continuation block spans in a byte slice, **including
 /// same-type self-nesting** on one line (`> >` opens two frames).
 ///
@@ -40,6 +89,8 @@ pub struct ContIter<'a, const N: usize, O: SpanIndex = u32> {
     pending: [Span<O>; N],
     pending_len: usize,
     pending_idx: usize,
+    content_limit: Option<u64>,
+    breaks: LineBreaks,
 }
 
 impl<'a, const N: usize> ContIter<'a, N> {
@@ -79,7 +130,19 @@ impl<'a, const N: usize, O: SpanIndex> ContIter<'a, N, O> {
             pending: [Span::<O>::from_usize(0, 0); N],
             pending_len: 0,
             pending_idx: 0,
+            content_limit: None,
+            breaks: eol.into(),
         }
+    }
+
+    /// Apply a cap to the continuation content.
+    #[doc(hidden)]
+    pub fn with_content_limit(mut self, limit: Option<u64>, breaks: LineBreaks) -> Self {
+        self.content_limit = limit;
+        if limit.is_some() {
+            self.breaks = breaks;
+        }
+        self
     }
 
     /// Position just past a marker at `p` (marker byte + one optional `sep`/`tab`).
@@ -95,11 +158,26 @@ impl<'a, const N: usize, O: SpanIndex> ContIter<'a, N, O> {
     /// Close frames `[from, open_len)` at `end`, innermost-first, into `pending`.
     #[inline]
     fn close_from(&mut self, from: usize, end: usize) {
-        let end = O::from_usize(end);
         let mut i = self.open_len;
         while i > from {
             i -= 1;
-            self.pending[self.pending_len] = Span::<O>::from_parts(self.open[i], end);
+            let span = Span::<O>::from_parts(self.open[i], O::from_usize(end));
+            if let Some(limit) = self.content_limit {
+                let start = span.start_usize();
+                let content_end = block_content_end(self.src, start, end, self.breaks);
+                let content_len = marked_content_len(
+                    &self.src[start..content_end],
+                    &[self.byte],
+                    &[self.byte; N][..=i],
+                    self.breaks,
+                    self.sep,
+                    self.tab,
+                );
+                if content_len as u64 > limit {
+                    continue;
+                }
+            }
+            self.pending[self.pending_len] = span;
             self.pending_len += 1;
         }
         self.open_len = from;

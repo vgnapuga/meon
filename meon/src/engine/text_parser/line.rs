@@ -19,8 +19,9 @@
 //!
 //! # Span limit
 //!
-//! A line rule carries an optional `max_line_span` cap. A matching span
-//! longer than the cap is not emitted in the rule's field: the span itself
+//! The optional `max_line_span` cap counts the content after a `line` rule's
+//! marker and separator. A `line_simple` rule has no content to cap. A line
+//! whose content exceeds the cap is omitted from the rule's field: the span itself
 //! goes to the grammar's `blocks { fallback => ... }` field, while the line
 //! keeps its normal control flow (so trailing content is still scanned for
 //! inline elements). With no cap, the rule pushes exactly as before.
@@ -115,7 +116,7 @@ macro_rules! parse_line {
                 if _valid && _count >= $min {
                     let $b    = _delim;
                     let _meta = $meta;
-                    $crate::parse_line!(@push $max_line, $st, $field, $para, _meta,
+                    $crate::parse_line!(@push [], $st, $field, $para, _meta,
                         __span!($pos, $le));
                     $res = Some($le);
                 }
@@ -131,7 +132,7 @@ macro_rules! parse_line {
     };
     (@push [$n:literal], $st:ident, $field:ident, $para:ident, $meta:expr, $span:expr) => {{
         let _span = $span;
-        if _span.len_usize() > $n as usize {
+        if _span.len_usize() as u64 > $n {
             $crate::pastey::paste! {
                 $st.[<push_ $para>](_span);
             }
