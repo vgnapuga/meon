@@ -278,10 +278,10 @@ macro_rules! define_standalone_fns {
 
     // A span cap is applied only when its token is present.
     (@opt_limit []) => {
-        None
+        ::core::option::Option::None
     };
     (@opt_limit [$n:literal]) => {
-        Some($n as u64)
+        ::core::option::Option::Some($n as u64)
     };
     // An input check is emitted only when the grammar sets a limit.
     (@check [], $src:ident) => {};
@@ -293,7 +293,7 @@ macro_rules! define_standalone_fns {
     };
     (@filter [$n:literal], $it:expr, $f:expr) => {{
         let limit: u64 = $n;
-        $it.filter(move |x| ($f)(x) as u64 <= limit)
+        ::core::iter::Iterator::filter($it, move |x| ($f)(x) as u64 <= limit)
     }};
 
     // Transparent symmetric rule: context-free finder + context-aware finder.
@@ -559,9 +559,9 @@ macro_rules! define_standalone_fns {
             ) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + 's {
                 let source = $crate::span::Span::<$off>::input_prefix(source);
                 let mut _cur = ctx.cursor();
-                $crate::define_standalone_fns!(@filter $max_line, $crate::LineMarkerIter::<_, _, $off>::new_with_offset(source, $byte, $max as u8, $lb, $sep,
-                    |$var| $ty { $($body)* }), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize())
-                    .filter(move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Line($rule)))
+                let matches = $crate::define_standalone_fns!(@filter $max_line, $crate::LineMarkerIter::<_, _, $off>::new_with_offset(source, $byte, $max as u8, $lb, $sep,
+                    |$var| $ty { $($body)* }), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize());
+                ::core::iter::Iterator::filter(matches, move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Line($rule)))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -606,12 +606,12 @@ macro_rules! define_standalone_fns {
             ) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + 's {
                 let source = $crate::span::Span::<$off>::input_prefix(source);
                 let mut _cur = ctx.cursor();
-                $crate::LineUniformIter::<_, _, _, $off>::new_with_offset(
+                let matches = $crate::LineUniformIter::<_, _, _, $off>::new_with_offset(
                     source, $min as u32, $lb, $sep,
                     |b| ::core::matches!(b, $($pat)*),
                     |$var| $ty { $($body)* },
-                )
-                .filter(move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Line($rule)))
+                );
+                ::core::iter::Iterator::filter(matches, move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Line($rule)))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -682,9 +682,9 @@ macro_rules! define_standalone_fns {
                 // Frames come innermost-first, so their starts are not in
                 // order: the cursor steps back to an outer frame's start.
                 let mut _cur = ctx.cursor();
-                $crate::ContIter::<$maxn, $off>::new_with_offset(source, $byte, $eol, $sep, $tab)
-                    .with_content_limit($crate::define_standalone_fns!(@opt_limit $max_block), $lb)
-                    .filter(move |s| !_cur.is_covered(s.start as usize))
+                let matches = $crate::ContIter::<$maxn, $off>::new_with_offset(source, $byte, $eol, $sep, $tab)
+                    .with_content_limit($crate::define_standalone_fns!(@opt_limit $max_block), $lb);
+                ::core::iter::Iterator::filter(matches, move |s| !_cur.is_covered(s.start as usize))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -729,12 +729,12 @@ macro_rules! define_standalone_fns {
             ) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + 's {
                 let source = $crate::span::Span::<$off>::input_prefix(source);
                 let mut _cur = ctx.cursor();
-                $crate::define_standalone_fns!(@filter $max_block, $crate::BlockMarkerIter::<_, _, _, $off>::new_with_offset(
+                let matches = $crate::define_standalone_fns!(@filter $max_block, $crate::BlockMarkerIter::<_, _, _, $off>::new_with_offset(
                     source, $lb, $sep, $tab,
                     |b| ::core::matches!(b, $($pat)*),
                     |$var| $ty { $($body)* },
-                ), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize())
-                .filter(move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Block($rule)))
+                ), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize());
+                ::core::iter::Iterator::filter(matches, move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Block($rule)))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -780,13 +780,13 @@ macro_rules! define_standalone_fns {
             ) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + 's {
                 let source = $crate::span::Span::<$off>::input_prefix(source);
                 let mut _cur = ctx.cursor();
-                $crate::define_standalone_fns!(@filter $max_block, $crate::BlockNumberedIter::<_, _, _, _, $off>::new_with_offset(
+                let matches = $crate::define_standalone_fns!(@filter $max_block, $crate::BlockNumberedIter::<_, _, _, _, $off>::new_with_offset(
                     source, $lb, $sep, $tab,
                     |b| ::core::matches!(b, $($dp)*),
                     |b| ::core::matches!(b, $($ep)*),
                     |$nvar, $kvar| $ty { $($body)* },
-                ), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize())
-                .filter(move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Block($rule)))
+                ), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize());
+                ::core::iter::Iterator::filter(matches, move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Block($rule)))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }

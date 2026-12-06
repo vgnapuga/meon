@@ -1,4 +1,4 @@
-//! Back-end: emit the `define_content!` invocation and the standalone DSL that
+//! Back-end: emit the parser form of `define_content!` and the standalone DSL that
 //! drives `define_standalone_fns!`.
 
 use proc_macro2::{Ident, Literal, TokenStream as TS2};
@@ -6,7 +6,7 @@ use quote::quote;
 
 use crate::model::{CF, StandaloneRule};
 
-/// Emit the `<mc>::define_content!(Name { ... })` invocation describing every
+/// Emit the `<mc>::define_content!(@parser Name { ... })` invocation describing every
 /// field (with its type and capacity divisor) collected from the grammar.
 ///
 /// `mc` is the resolved crate path (`crate` when expanded inside `meon` itself,
@@ -34,7 +34,7 @@ pub(crate) fn build_define_content(name: &Ident, off: &TS2, cf: &CF, mc: &TS2) -
         .iter()
         .map(|(f, cap)| quote! { #f [ #cap ], });
     quote! {
-        #mc::define_content!(#name {
+        #mc::define_content!(@parser #name {
             offset = #off;
             inline        { #(#il)* }
             inline_simple { #(#is)* }

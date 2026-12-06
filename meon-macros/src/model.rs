@@ -11,7 +11,7 @@ use quote::quote;
 /// crate's `Cargo.toml`.
 ///
 /// Yields `crate` when expanded inside the runtime crate itself, otherwise the
-/// imported crate identifier.
+/// absolute path using the dependency's name.
 ///
 /// NOTE: the search string must match the runtime crate's `name` in
 /// `Cargo.toml`. Keep it in sync if the package is renamed.
@@ -20,7 +20,7 @@ pub(crate) fn crate_path() -> TS2 {
         Ok(FoundCrate::Itself) => quote! { crate },
         Ok(FoundCrate::Name(name)) => {
             let i = Ident::new(&name, PS::call_site());
-            quote! { #i }
+            quote! { ::#i }
         }
         Err(_) => quote! { crate },
     }

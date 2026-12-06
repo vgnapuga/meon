@@ -69,8 +69,8 @@ macro_rules! parse_line {
             };
         }
         let pos: usize  = $pos;
-        let le:  usize  = ($le as usize).min($crate::span::Span::<usize>::MAX_INPUT_LEN);
-        let mut _r: Option<usize> = None;
+        let le:  usize  = ::core::cmp::min($le as usize, $crate::span::Span::<usize>::MAX_INPUT_LEN);
+        let mut _r: ::core::option::Option<usize> = ::core::option::Option::None;
         $crate::parse_line!(@emit _r, $state, src, pos, le, $sep, $max_line, $para ; $($rules)*);
         _r
     }};
@@ -93,7 +93,7 @@ macro_rules! parse_line {
                 let _meta = $meta;
                 $crate::parse_line!(@push $max_line, $st, $field, $para, _meta,
                     __span!(_i, $le));
-                $res = Some(_i);
+                $res = ::core::option::Option::Some(_i);
             }
         }
         $crate::parse_line!(@emit $res, $st, $src, $pos, $le, $sep, $max_line, $para ; $($rest)*)
@@ -106,7 +106,7 @@ macro_rules! parse_line {
     ) => {
         if $res.is_none() && $pos < $le {
             let _delim = $src[$pos];
-            if matches!(_delim, $pat) {
+            if ::core::matches!(_delim, $pat) {
                 let mut _count: u32 = 0;
                 let mut _valid      = true;
                 for &_c in &$src[$pos..$le] {
@@ -118,7 +118,7 @@ macro_rules! parse_line {
                     let _meta = $meta;
                     $crate::parse_line!(@push [], $st, $field, $para, _meta,
                         __span!($pos, $le));
-                    $res = Some($le);
+                    $res = ::core::option::Option::Some($le);
                 }
             }
         }

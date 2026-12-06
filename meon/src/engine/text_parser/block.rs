@@ -172,7 +172,7 @@ macro_rules! parse_block {
             };
         }
         let pos: usize = $pos;
-        let le:  usize = ($le as usize).min($crate::span::Span::<usize>::MAX_INPUT_LEN);
+        let le:  usize = ::core::cmp::min($le as usize, $crate::span::Span::<usize>::MAX_INPUT_LEN);
         // Where the next line starts: past the line's `eol`, and past
         // whatever the caller counts as part of the line end before it.
         let nl:  usize = $nl;
@@ -216,7 +216,9 @@ macro_rules! parse_block {
                 let mut _i = _cur;
                 let mut _fc: usize = 0;
                 while _i < le && src[_i] == _ab { _fc += 1; _i += 1; }
-                if _fc >= _ac && src[_i..le].iter().all(|&b| b == $sep || b == $tab) {
+                if _fc >= _ac
+                    && ::core::iter::Iterator::all(&mut src[_i..le].iter(), |&b| b == $sep || b == $tab)
+                {
                     $crate::parse_block!(@close_frame
                         $state, src, nl, pos, $stack, $depth - 1,
                         ($max_block, $para, $reparse, $eol, $crlf, $sep, $tab, $maxn) ;
@@ -231,9 +233,9 @@ macro_rules! parse_block {
         }
 
         if _line_consumed {
-            Some((false, _consumed_np))
+            ::core::option::Option::Some((false, _consumed_np))
         } else if _peel_broke {
-            None
+            ::core::option::Option::None
         } else {
             // All active frames (if any) were `cont` and continued; `_cur` is
             // now past their markers. Try to OPEN new block(s) here.
@@ -250,12 +252,12 @@ macro_rules! parse_block {
                 let mut _go = true;
                 while _go {
                     _go = false;
-                    let mut _or: ::core::option::Option<(bool, usize)> = None;
+                    let mut _or: ::core::option::Option<(bool, usize)> = ::core::option::Option::None;
                     if $depth < $maxn {
                         $crate::parse_block!(@open_simple _or, $stack, $depth, $state,
                             src, _open_cur, le, nl, $sep, $tab ; $($sr)*);
                     }
-                    if let Some((_o, _cs)) = _or {
+                    if let ::core::option::Option::Some((_o, _cs)) = _or {
                         _opened_any = true;
                         _open_cur = _cs;
                         _go = true;          // a frame opened — try to nest further
@@ -266,13 +268,13 @@ macro_rules! parse_block {
                     // frame: at `max_nest = 1` an item never opens inside an
                     // already-open block and the remainder goes to inline. At
                     // the top level (`depth == 0 < max_nest`) it always opens.
-                    let mut _bres: ::core::option::Option<(bool, usize)> = None;
+                    let mut _bres: ::core::option::Option<(bool, usize)> = ::core::option::Option::None;
                     if $depth < $maxn {
                         $crate::parse_block!(@open_block _bres, $state,
                             src, _open_cur, le, $sep, $tab,
                             max_block = $max_block, para = $para ; $($br)*);
                     }
-                    if let Some((_o, _cs)) = _bres {
+                    if let ::core::option::Option::Some((_o, _cs)) = _bres {
                         _opened_any = true;
                         _open_cur = _cs;
                     }
@@ -280,11 +282,11 @@ macro_rules! parse_block {
             }
 
             if _opened_any {
-                Some((true, _open_cur))
+                ::core::option::Option::Some((true, _open_cur))
             } else if _had_frames {
-                Some((false, _open_cur))
+                ::core::option::Option::Some((false, _open_cur))
             } else {
-                None
+                ::core::option::Option::None
             }
         }
     }};
@@ -302,7 +304,7 @@ macro_rules! parse_block {
         $limited
     };
     (@reparse [], $st:ident, $src:ident, $s:expr, $e:expr, $cb:expr, $cd:expr) => {};
-    (@reparse [$f:ident], $st:ident, $src:ident, $s:expr, $e:expr, $cb:expr, $cd:expr) => {
+    (@reparse [$f:path], $st:ident, $src:ident, $s:expr, $e:expr, $cb:expr, $cd:expr) => {
         $f(&mut $st, $src, $s, $e, 0, $cb, $cd, true);
     };
     (@push_block [], $st:ident, $field:ident, $para:ident, $meta:expr, $span:expr) => {
@@ -379,7 +381,7 @@ macro_rules! parse_block {
          $sep:literal, $tab:literal, $maxn:literal) ;
         fence($pat:pat, min = $min:literal) => $field:ident $($rest:tt)*
     ) => {
-        if !$done && $count != 0 && matches!($byte, $pat) && $count >= $min {
+        if !$done && $count != 0 && ::core::matches!($byte, $pat) && $count >= $min {
             $done = true;
             let _span = __span!($start, $end);
             $crate::parse_block!(@choose $limit, {
@@ -443,15 +445,15 @@ macro_rules! parse_block {
      $pos:ident, $le:ident, $nl:ident, $sep:literal, $tab:literal ;
      fence($pat:pat, min = $min:literal) => $field:ident $($rest:tt)*
     ) => {
-        if $res.is_none() && $pos < $le && matches!($src[$pos], $pat) {
+        if $res.is_none() && $pos < $le && ::core::matches!($src[$pos], $pat) {
             let _byte = $src[$pos];
             let mut _i: usize = $pos;
             let mut _c: usize = 0;
             while _i < $le && $src[_i] == _byte { _c += 1; _i += 1; }
-            if _c >= $min && $src[_i..$le].iter().all(|&b| b != _byte) {
+            if _c >= $min && !$src[_i..$le].contains(&_byte) {
                 $stack[$depth] = (_c as usize, $pos);
                 $depth += 1;
-                $res = Some((true, $nl));
+                $res = ::core::option::Option::Some((true, $nl));
             }
         }
         $crate::parse_block!(@open_simple $res, $stack, $depth, $st, $src, $pos, $le, $nl, $sep, $tab ; $($rest)*)
@@ -467,7 +469,7 @@ macro_rules! parse_block {
             let cs = if $pos + 1 < $le
                 && ($src[$pos + 1] == $sep || $src[$pos + 1] == $tab)
             { $pos + 2 } else { $pos + 1 };
-            $res = Some((true, cs));
+            $res = ::core::option::Option::Some((true, cs));
         }
         $crate::parse_block!(@open_simple $res, $stack, $depth, $st, $src, $pos, $le, $nl, $sep, $tab ; $($rest)*)
     };
@@ -496,7 +498,7 @@ macro_rules! parse_block {
         if $res.is_none() && $pos < $le {
             let mut _p = $pos;
             while _p < $le && ($src[_p] == $sep || $src[_p] == $tab) { _p += 1; }
-            if _p < $le && matches!($src[_p], $pat) {
+            if _p < $le && ::core::matches!($src[_p], $pat) {
                 let next = _p + 1;
                 if next < $le && ($src[next] == $sep || $src[next] == $tab) {
                     let cs    = next + 1;
@@ -504,7 +506,7 @@ macro_rules! parse_block {
                     let _meta = $meta;
                     let _span = __span!(cs, $le);
                     $crate::parse_block!(@push_block $max_block, $st, $field, $para, _meta, _span);
-                    $res = Some((true, cs));
+                    $res = ::core::option::Option::Some((true, cs));
                 }
             }
         }
@@ -520,11 +522,11 @@ macro_rules! parse_block {
         if $res.is_none() && $pos < $le {
             let mut _p = $pos;
             while _p < $le && ($src[_p] == $sep || $src[_p] == $tab) { _p += 1; }
-            if _p < $le && matches!($src[_p], $dp) {
+            if _p < $le && ::core::matches!($src[_p], $dp) {
                 let mut _i: usize = _p;
                 let mut _num: u32 = 0;
                 let mut _dc: u8   = 0;
-                while _i < $le && matches!($src[_i], $dp) && _dc < 9 {
+                while _i < $le && ::core::matches!($src[_i], $dp) && _dc < 9 {
                     // Each byte counts as its value less `b'0'`: the
                     // number itself for ASCII digits, wrapping otherwise.
                     _num = _num
@@ -532,7 +534,7 @@ macro_rules! parse_block {
                         .wrapping_add($src[_i].wrapping_sub(b'0') as u32);
                     _i += 1; _dc += 1;
                 }
-                if _dc > 0 && _i < $le && matches!($src[_i], $ep) {
+                if _dc > 0 && _i < $le && ::core::matches!($src[_i], $ep) {
                     let _end = $src[_i];
                     _i += 1;
                     if _i < $le && ($src[_i] == $sep || $src[_i] == $tab) {
@@ -542,7 +544,7 @@ macro_rules! parse_block {
                         let _meta = $meta;
                         let _span = __span!(cs, $le);
                         $crate::parse_block!(@push_block $max_block, $st, $field, $para, _meta, _span);
-                        $res = Some((true, cs));
+                        $res = ::core::option::Option::Some((true, cs));
                     }
                 }
             }

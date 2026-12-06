@@ -99,7 +99,7 @@ pub use crate::parse_block;
 /// # Expansion
 ///
 /// ```text
-/// parse_text!(src; sep=…, eol=…, tab=…, escape=…, max_nest=…, crlf=…,
+/// parse_text!(src; state=…, off=…, sep=…, eol=…, tab=…, escape=…, max_nest=…, crlf=…,
 ///            max_inline_span=…, max_line_span=…, max_block_span=…, reparse=…;
 ///            <sections>)
 ///    ├─ @cs   — split the sections into [inline], [lines], [blocks]
@@ -111,6 +111,8 @@ pub use crate::parse_block;
 ///
 /// Scanning uses the prefix whose end offset fits in the selected span type.
 /// The returned content borrows the original source in full.
+/// The generated parser supplies its concrete state type. Direct calls can
+/// omit `state` to use the `ParseState` alias from `define_content!`.
 ///
 /// # Loop state
 ///
@@ -198,6 +200,14 @@ macro_rules! parse_text {
     (
         $src:expr ;
         off = $off:ty,
+        $($rest:tt)*
+    ) => {
+        $crate::parse_text!($src; state = ParseState, off = $off, $($rest)*)
+    };
+
+    (
+        $src:expr ;
+        state = $parse_state:ty, off = $off:ty,
         sep = $sep:literal, eol = $eol:literal,
         tab = $tab:literal, escape = $esc:literal, max_nest = $maxn:literal,
         crlf = $crlf:ident,
@@ -208,7 +218,7 @@ macro_rules! parse_text {
         $($sections:tt)*
     ) => {
         $crate::parse_text!(@cs
-            ctx = ($src, $off, $sep, $eol, $tab, $esc, $maxn, $crlf,
+            ctx = ($src, $parse_state, $off, $sep, $eol, $tab, $esc, $maxn, $crlf,
                    $max_inline, $max_line, $max_block, $reparse)
             il  = []
             ln  = []
@@ -287,7 +297,7 @@ macro_rules! parse_text {
     };
 
     (@ci
-        ctx=($src:expr, $off:ty, $sep:literal, $eol:literal, $tab:literal, $esc:literal, $maxn:literal,
+        ctx=($src:expr, $parse_state:ty, $off:ty, $sep:literal, $eol:literal, $tab:literal, $esc:literal, $maxn:literal,
              $crlf:ident, $max_inline:tt, $max_line:tt, $max_block:tt, $reparse:tt)
         ln=[$($ln:tt)*] bl=[$($bl:tt)*]
         ms=[$merge_il:tt] ftx=[$tx:ident] ilt=[$($ilt:tt)*]
@@ -295,7 +305,7 @@ macro_rules! parse_text {
         rem=[]
     ) => {
         $crate::parse_text!(@cb
-            ctx=($src, $off, $sep, $eol, $tab, $esc, $maxn, $crlf,
+            ctx=($src, $parse_state, $off, $sep, $eol, $tab, $esc, $maxn, $crlf,
                  $max_inline, $max_line, $max_block, $reparse)
             merge_il=$merge_il tx=$tx ilt=[$($ilt)*] ln=[$($ln)*]
             hb=$hb finders=$finders
@@ -304,7 +314,7 @@ macro_rules! parse_text {
     };
 
     (@ci
-        ctx=($src:expr, $off:ty, $sep:literal, $eol:literal, $tab:literal, $esc:literal, $maxn:literal,
+        ctx=($src:expr, $parse_state:ty, $off:ty, $sep:literal, $eol:literal, $tab:literal, $esc:literal, $maxn:literal,
              $crlf:ident, $max_inline:tt, $max_line:tt, $max_block:tt, $reparse:tt)
         ln=[$($ln:tt)*] bl=[$($bl:tt)*]
         ms=[] ftx=[$tx:ident] ilt=[$($ilt:tt)*]
@@ -312,7 +322,7 @@ macro_rules! parse_text {
         rem=[]
     ) => {
         $crate::parse_text!(@cb
-            ctx=($src, $off, $sep, $eol, $tab, $esc, $maxn, $crlf,
+            ctx=($src, $parse_state, $off, $sep, $eol, $tab, $esc, $maxn, $crlf,
                  $max_inline, $max_line, $max_block, $reparse)
             merge_il=false tx=$tx ilt=[$($ilt)*] ln=[$($ln)*]
             hb=$hb finders=$finders
@@ -361,7 +371,7 @@ macro_rules! parse_text {
     };
 
     (@cb
-        ctx=($src:expr, $off:ty, $sep:literal, $eol:literal, $tab:literal, $esc:literal, $maxn:literal,
+        ctx=($src:expr, $parse_state:ty, $off:ty, $sep:literal, $eol:literal, $tab:literal, $esc:literal, $maxn:literal,
              $crlf:ident, $max_inline:tt, $max_line:tt, $max_block:tt, $reparse:tt)
         merge_il=$merge_il:tt tx=$tx:ident ilt=[$($ilt:tt)*] ln=[$($ln:tt)*]
         hb=$hb:tt finders=[$($f:literal)*]
@@ -369,7 +379,7 @@ macro_rules! parse_text {
         rem=[]
     ) => {
         $crate::parse_text!(@body
-            $src, $off, $sep, $eol, $tab, $esc, $maxn, $crlf,
+            $src, $parse_state, $off, $sep, $eol, $tab, $esc, $maxn, $crlf,
             $max_inline, $max_line, $max_block, $reparse,
             $tx, $merge_il,
             [$($ilt)*], [$($ln)*],
@@ -382,7 +392,7 @@ macro_rules! parse_text {
 
 
     (@body
-            $src:expr, $off:ty, $sep:literal, $eol:literal, $tab:literal, $esc:literal, $maxn:literal,
+            $src:expr, $parse_state:ty, $off:ty, $sep:literal, $eol:literal, $tab:literal, $esc:literal, $maxn:literal,
             $crlf:ident, $max_inline:tt, $max_line:tt, $max_block:tt, $reparse:tt,
             $tx:ident, $merge_il:tt,
             [$($ilt:tt)*], [$($ln:tt)*],
@@ -403,16 +413,16 @@ macro_rules! parse_text {
                 };
             }
             let len = src.len();
-            let mut state = ParseState::new(len);
+            let mut state = <$parse_state>::new(len);
 
             let mut _active_stack: [(usize, usize); $maxn] = [(0, 0); $maxn];
             let mut _active_depth: usize = 0;
             let mut pos: usize = 0;
             let _reparse_depth: usize = 0;
-            let mut para_start: Option<usize> = None;
+            let mut para_start: ::core::option::Option<usize> = ::core::option::Option::None;
             // The open `cont` run: where its scan starts, where its last line
             // ends, and the marker bytes of the frames it runs in.
-            let mut cont_run: Option<(usize, usize, usize)> = None;
+            let mut cont_run: ::core::option::Option<(usize, usize, usize)> = ::core::option::Option::None;
             let mut cont_bytes: [u8; $maxn] = [0u8; $maxn];
 
             let paragraph_content_end = |start, end| {
@@ -423,7 +433,7 @@ macro_rules! parse_text {
 
             macro_rules! close_para {
                 ($end:expr) => {
-                    if let Some(s) = para_start.take() {
+                    if let ::core::option::Option::Some(s) = para_start.take() {
                         $crate::parse_text!(@push_paragraph
                             $max_block, state, $para, s, $end, paragraph_content_end, __span!(s, $end));
                     }
@@ -432,7 +442,7 @@ macro_rules! parse_text {
 
             macro_rules! flush_para_inline {
                 ($end:expr) => {
-                    if let Some(s) = para_start {
+                    if let ::core::option::Option::Some(s) = para_start {
                         let end = paragraph_content_end(s, $end);
                         if s < end {
                             scan_para_run(&mut state, src, s, end);
@@ -444,7 +454,7 @@ macro_rules! parse_text {
             // The scan of a paragraph run, out of line for the same reason as
             // `scan_cont_run`.
             #[inline(never)]
-            fn scan_para_run(state: &mut ParseState, src: &[u8], _ps: usize, _pe: usize) {
+            fn scan_para_run(state: &mut $parse_state, src: &[u8], _ps: usize, _pe: usize) {
                 let _reparse_depth: usize = 0;
                 $crate::parse_inline!(@off $off,
                     state, src, _ps, _pe,
@@ -459,7 +469,7 @@ macro_rules! parse_text {
             // them all.
             #[inline(never)]
             fn scan_cont_run(
-                state: &mut ParseState,
+                state: &mut $parse_state,
                 src: &[u8],
                 (_cs, _ce, _cd): (usize, usize, usize),
                 cont_bytes: &[u8; $maxn],
@@ -474,7 +484,7 @@ macro_rules! parse_text {
             }
             macro_rules! flush_cont {
                 () => {
-                    if let Some(_run) = cont_run.take() {
+                    if let ::core::option::Option::Some(_run) = cont_run.take() {
                         scan_cont_run(&mut state, src, _run, &cont_bytes);
                     }
                 };
@@ -483,14 +493,14 @@ macro_rules! parse_text {
             // Is `src[$from..$to]` `sep` and `tab` bytes alone?
             macro_rules! blank {
                 ($from:expr, $to:expr) => {
-                    src[$from..$to].iter().all(|&b| b == $sep || b == $tab)
+                    ::core::iter::Iterator::all(&mut src[$from..$to].iter(), |&b| b == $sep || b == $tab)
                 };
             }
 
             while pos < len {
                 let current_byte = match src.get(pos) {
-                    Some(&b) => b,
-                    None => break,
+                    ::core::option::Option::Some(&b) => b,
+                    ::core::option::Option::None => break,
                 };
 
                 // The line's `eol`, and where its content ends: before the
@@ -547,7 +557,7 @@ macro_rules! parse_text {
                 {
                     flush_cont!();
                     if para_start.is_none() {
-                        para_start = Some(pos);
+                        para_start = ::core::option::Option::Some(pos);
                     }
                     pos = next_line_start;
                     continue;
@@ -560,7 +570,7 @@ macro_rules! parse_text {
                 let mut loop_continue_signal = false;
                 // What the block stack made of the line: whether it opened a
                 // block, and where the content starts.
-                let mut block_hit: Option<(bool, usize)> = None;
+                let mut block_hit: ::core::option::Option<(bool, usize)> = ::core::option::Option::None;
 
                 while line_start_progress {
                     line_start_progress = false;
@@ -574,12 +584,12 @@ macro_rules! parse_text {
                         para = $para, reparse = $reparse, eol = $eol, crlf = $crlf ;
                         block_simple { $($sr)* } block { $($br)* }
                     ) {
-                        Some((opened, cs)) => {
+                        ::core::option::Option::Some((opened, cs)) => {
                             if opened {
                                 flush_para_inline!(pos);
                                 close_para!(pos);
                             }
-                            block_hit = Some((opened, cs));
+                            block_hit = ::core::option::Option::Some((opened, cs));
                             pos = cs;
 
                             if cs >= current_line_end {
@@ -589,7 +599,7 @@ macro_rules! parse_text {
                             line_consumed = true;
                             break;
                         }
-                        None => {}
+                        ::core::option::Option::None => {}
                     }
 
                     if _active_depth != _old_depth {
@@ -601,7 +611,7 @@ macro_rules! parse_text {
                         state, src, pos, current_line_end, sep = $sep,
                         max_line = $max_line, para = $para ; $($ln)*
                     ) {
-                        Some(cs) => {
+                        ::core::option::Option::Some(cs) => {
                             flush_para_inline!(pos);
                             close_para!(pos);
                             pos = cs;
@@ -613,7 +623,7 @@ macro_rules! parse_text {
                             line_consumed = true;
                             break;
                         }
-                        None => {}
+                        ::core::option::Option::None => {}
                     }
                 }
 
@@ -628,7 +638,7 @@ macro_rules! parse_text {
                 // opened none of them, and starts one otherwise. Content of
                 // `sep` and `tab` bytes alone ends the run, as a blank line
                 // ends a paragraph run.
-                if let Some((opened, cs)) = block_hit {
+                if let ::core::option::Option::Some((opened, cs)) = block_hit {
                     let mut _c = line_start;
                     let mut _k = 0usize;
                     while _k < _active_depth && _active_stack[_k].0 == 0 {
@@ -649,8 +659,8 @@ macro_rules! parse_text {
                             continue;
                         }
                         match cont_run {
-                            Some((_s, _, _d)) if !opened && _d == _active_depth => {
-                                cont_run = Some((_s, current_line_end, _d));
+                            ::core::option::Option::Some((_s, _, _d)) if !opened && _d == _active_depth => {
+                                cont_run = ::core::option::Option::Some((_s, current_line_end, _d));
                                 pos = next_line_start;
                                 continue;
                             }
@@ -667,7 +677,7 @@ macro_rules! parse_text {
                             for _j in 0.._active_depth {
                                 cont_bytes[_j] = src[_active_stack[_j].1 as usize];
                             }
-                            cont_run = Some((cs, current_line_end, _active_depth));
+                            cont_run = ::core::option::Option::Some((cs, current_line_end, _active_depth));
                             pos = next_line_start;
                             continue;
                         }
@@ -677,7 +687,7 @@ macro_rules! parse_text {
 
                 if !line_consumed && _active_depth == 0 {
                     if para_start.is_none() {
-                        para_start = Some(pos);
+                        para_start = ::core::option::Option::Some(pos);
                     }
                     pos = next_line_start;
                     continue;
@@ -754,7 +764,7 @@ macro_rules! parse_text {
     // marker is the caller's to rule out.
     (@starts $b:ident ; sr=[fence($pat:pat, min = $min:literal) => $f:ident $($rest:tt)*]
         br=$br:tt ln=$ln:tt) => {
-        matches!($b, $pat) || $crate::parse_text!(@starts $b ; sr=[$($rest)*] br=$br ln=$ln)
+        ::core::matches!($b, $pat) || $crate::parse_text!(@starts $b ; sr=[$($rest)*] br=$br ln=$ln)
     };
     (@starts $b:ident ; sr=[cont($byte:literal) => $f:ident $($rest:tt)*]
         br=$br:tt ln=$ln:tt) => {
@@ -768,12 +778,12 @@ macro_rules! parse_text {
     };
     (@starts $b:ident ; sr=[]
         br=[($pat:pat) |$v:ident|: $meta:expr => $f:ident $($rest:tt)*] ln=$ln:tt) => {
-        matches!($b, $pat) || $crate::parse_text!(@starts $b ; sr=[] br=[$($rest)*] ln=$ln)
+        ::core::matches!($b, $pat) || $crate::parse_text!(@starts $b ; sr=[] br=[$($rest)*] ln=$ln)
     };
     (@starts $b:ident ; sr=[]
         br=[num($dp:pat, end = $ep:pat) |$n:ident, $k:ident|: $meta:expr => $f:ident $($rest:tt)*]
         ln=$ln:tt) => {
-        matches!($b, $dp) || $crate::parse_text!(@starts $b ; sr=[] br=[$($rest)*] ln=$ln)
+        ::core::matches!($b, $dp) || $crate::parse_text!(@starts $b ; sr=[] br=[$($rest)*] ln=$ln)
     };
     (@starts $b:ident ; sr=[] br=[; $($rest:tt)*] ln=$ln:tt) => {
         $crate::parse_text!(@starts $b ; sr=[] br=[$($rest)*] ln=$ln)
@@ -787,7 +797,7 @@ macro_rules! parse_text {
     };
     (@starts $b:ident ; sr=[] br=[]
         ln=[line_simple($pat:pat, min = $min:literal) |$v:ident|: $meta:expr => $f:ident $($rest:tt)*]) => {
-        matches!($b, $pat) || $crate::parse_text!(@starts $b ; sr=[] br=[] ln=[$($rest)*])
+        ::core::matches!($b, $pat) || $crate::parse_text!(@starts $b ; sr=[] br=[] ln=[$($rest)*])
     };
     (@starts $b:ident ; sr=[] br=[] ln=[; $($rest:tt)*]) => {
         $crate::parse_text!(@starts $b ; sr=[] br=[] ln=[$($rest)*])
