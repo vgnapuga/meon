@@ -155,16 +155,20 @@ the engine panic or read out of bounds."
 - A **nightly** toolchain (libFuzzer needs the sanitizer runtime).
 - `cargo-fuzz`.
 
-Both are provided by the dev shell:
+The dev shell provides both and reads the pinned nightly from
+`rust-toolchain.nightly.toml`.
 
 ```sh
 nix develop
 ```
 
-Outside Nix:
+Outside Nix, run these commands from the repository root with Python 3.11
+or newer. `RUSTUP_TOOLCHAIN` selects the pinned nightly for this shell.
 
 ```sh
-rustup toolchain install nightly
+RUSTUP_TOOLCHAIN=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.nightly.toml", "rb"))["toolchain"]["channel"])')
+export RUSTUP_TOOLCHAIN
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
 cargo install cargo-fuzz
 ```
 

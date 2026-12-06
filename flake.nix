@@ -29,9 +29,7 @@
             overlays = [ (import rust-overlay) ];
           };
 
-          rust = pkgs.rust-bin.selectLatestNightlyWith (toolchain: toolchain.default.override {
-            extensions = [ "rust-src" "rust-analyzer" "clippy" "llvm-tools-preview" ];
-          });
+          rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.nightly.toml;
         in {
           default = pkgs.mkShell {
             buildInputs = with pkgs; [
