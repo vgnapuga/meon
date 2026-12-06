@@ -964,7 +964,7 @@ impl LineModel {
     }
 
     /// Find the end of a fence opened on `[open_ls, open_le)` inside
-    /// `depth` continuation frames and measure its body.
+    /// `depth` continuation frames and check its body against the block cap.
     ///
     /// Mirrors `parse_block!`'s peel phase over the following lines: an empty
     /// line keeps every frame open; a line that lacks the marker of one of
@@ -975,14 +975,21 @@ impl LineModel {
     fn nested_fence_end(
         &self,
         src: &[u8],
-        open_ls: usize,
-        open_le: usize,
+        (open_ls, open_le): (usize, usize),
         byte: u8,
         count: u32,
         depth: usize,
+        max_block: Option<u64>,
     ) -> FenceBounds {
         let len = src.len();
         let body_start = open_le.saturating_add(1).min(len);
+        let bounds = |region_end, resume, body_end, content_len: usize| FenceBounds {
+            region_end,
+            resume,
+            reparse: max_block
+                .filter(|&limit| content_len as u64 > limit)
+                .map(|_| (body_start, body_end)),
+        };
         let mut ls = body_start;
         let mut content_len = 0;
         while ls < len {
@@ -997,40 +1004,26 @@ impl LineModel {
                         o = self.past_marker(src, o, open_le);
                         c = self.past_marker(src, c, le);
                     } else {
-                        return FenceBounds {
-                            region_end: ls,
-                            resume: ls,
-                            body: (body_start, ls),
-                            content_len,
-                        };
+                        return bounds(ls, ls, ls, content_len);
                     }
                 }
                 if fence_closes(src, c, le, byte, count, self.sep, self.tab) {
-                    return FenceBounds {
-                        region_end: eol,
-                        resume: next_line,
-                        body: (body_start, ls),
-                        content_len,
-                    };
+                    return bounds(eol, next_line, ls, content_len);
                 }
             }
-            content_len += next_line - c;
+            if max_block.is_some() {
+                content_len += next_line - c;
+            }
             ls = next_line;
         }
-        FenceBounds {
-            region_end: len,
-            resume: len,
-            body: (body_start, len),
-            content_len,
-        }
+        bounds(len, len, len, content_len)
     }
 }
 
 struct FenceBounds {
     region_end: usize,
     resume: usize,
-    body: (usize, usize),
-    content_len: usize,
+    reparse: Option<(usize, usize)>,
 }
 
 /// A sorted, non-overlapping set of byte ranges covered by opaque constructs,
@@ -1040,15 +1033,6 @@ struct FenceBounds {
 /// shared (immutably) by any number of `find_context_*` iterators over the
 /// same source. See the [module documentation](self) for the construction
 /// semantics.
-#[derive(Debug)]
-struct Built<T> {
-    spans: Vec<Span<T>>,
-    is_fence: Vec<bool>,
-    clean_len: Vec<usize>,
-    inner: Vec<Option<(usize, usize)>>,
-    classes: ByteClasses,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct ParseContext<T = u32> {
     spans: Vec<Span<T>>,
@@ -1104,7 +1088,8 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
         end - start
     }
 
-    /// Build the context in one streaming pass over `source`.
+    /// Build the context by scanning `source` in order. With no span caps,
+    /// each opaque match goes straight into the result.
     ///
     /// - `escape` — the grammar's escape byte.
     /// - `lines` — the grammar's line rules; its fences are the fence rules
@@ -1121,9 +1106,8 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
     /// All rule sets may be empty; with no fence and no opaque rule the
     /// context has no regions.
     /// Scans only the prefix addressable by the offset type.
-    /// Over-long opaque regions
-    /// are left out, so a context-aware finder can see the content inside
-    /// them; the full parser reparses those regions.
+    /// When a match exceeds its own cap, its interior is scanned in place
+    /// of the outer region, so context-aware finders can see inside it.
     #[allow(clippy::too_many_arguments)]
     pub fn build_with_limits_offset(
         source: &[u8],
@@ -1136,50 +1120,71 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
         max_inline: Option<u64>,
         max_block: Option<u64>,
     ) -> Self {
-        let built = Self::build_inner(
-            Span::<T>::input_prefix(source),
+        let classes = lines.classes();
+        let builder = ContextBuilder {
             escape,
-            lines,
+            lines: &lines,
+            classes: &classes,
             sym,
             asym,
             chained,
-            cap_hint,
             max_inline,
             max_block,
-            0,
-        );
+        };
+        let mut spans = Vec::with_capacity(cap_hint);
+        builder.scan(Span::<T>::input_prefix(source), 0, 0, &mut spans);
+        spans.shrink_to_fit();
         Self {
-            spans: built.spans,
+            spans,
             lines,
-            classes: built.classes,
+            classes,
         }
     }
+}
 
-    #[allow(clippy::too_many_arguments)]
-    fn build_inner(
+struct ContextBuilder<'a> {
+    escape: u8,
+    lines: &'a LineModel,
+    classes: &'a ByteClasses,
+    sym: &'a [SymSpec],
+    asym: &'a [AsymSpec],
+    chained: &'a [ChainSpec],
+    max_inline: Option<u64>,
+    max_block: Option<u64>,
+}
+
+impl ContextBuilder<'_> {
+    fn scan<T: crate::span::SpanIndex>(
+        &self,
         source: &[u8],
-        escape: u8,
-        lines: LineModel,
-        sym: &[SymSpec],
-        asym: &[AsymSpec],
-        chained: &[ChainSpec],
-        cap_hint: usize,
-        max_inline: Option<u64>,
-        max_block: Option<u64>,
+        offset: usize,
         depth: usize,
-    ) -> Built<T> {
+        spans: &mut Vec<Span<T>>,
+    ) {
+        let Self {
+            escape,
+            lines,
+            classes,
+            sym,
+            asym,
+            chained,
+            max_inline,
+            max_block,
+        } = *self;
         let len = source.len();
         let eol = lines.eol;
         let breaks = lines.breaks();
-        let mut spans: Vec<Span<T>> = Vec::with_capacity(cap_hint);
-        let mut is_fence: Vec<bool> = Vec::with_capacity(cap_hint);
-        let mut clean_len: Vec<usize> = Vec::with_capacity(cap_hint);
-        let mut inner: Vec<Option<(usize, usize)>> = Vec::with_capacity(cap_hint);
-        let inline_content_len = |start, end, run| {
-            if max_inline.is_some() {
-                lines.inline_content_len(source, start, end, run)
+        let inline_content_len =
+            |start, end, run| lines.inline_content_len(source, start, end, run);
+        // A reparse stays within its match, so its regions can be written
+        // in order before the outer scan resumes.
+        let mut emit = |start, end, reparse| {
+            if let Some((s, e)) = reparse {
+                if depth < lines.max_nest && s < e {
+                    self.scan(&source[s..e], offset + s, depth + 1, spans);
+                }
             } else {
-                end - start
+                spans.push(Span::from_usize(offset + start, offset + end));
             }
         };
 
@@ -1202,8 +1207,7 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
             None => hay.iter().position(|&b| needle_set.contains(b)),
         };
 
-        let classes = lines.classes();
-        let mut reader = LineReader::new(&lines, &classes);
+        let mut reader = LineReader::new(lines, classes);
         let mut chain_memo = vec![ChainMemo::<T>::default(); chained.len()];
         // Per `asym` rule, where the inline run of its last failed close
         // search ends: no unescaped close byte lies between that search's
@@ -1230,9 +1234,9 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
                 let top_level = if p == 0 || source[p - 1] == eol {
                     let le = find_line_end(source, p, eol);
                     let ce = lines.content_end(source, p, le);
-                    lines
-                        .fence_at(source, p, ce)
-                        .map(|(byte, count)| fence_close_scan(source, le, len, byte, count, &lines))
+                    lines.fence_at(source, p, ce).map(|(byte, count)| {
+                        fence_close_scan(source, le, byte, count, lines, max_block)
+                    })
                 } else {
                     None
                 };
@@ -1245,9 +1249,14 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
                             byte,
                             count,
                             depth,
-                        } if p == at => Some(
-                            lines.nested_fence_end(source, line.ls, line.le, byte, count, depth),
-                        ),
+                        } if p == at => Some(lines.nested_fence_end(
+                            source,
+                            (line.ls, line.le),
+                            byte,
+                            count,
+                            depth,
+                            max_block,
+                        )),
                         _ if p < line.content_start() => {
                             pos = p + 1;
                             continue;
@@ -1258,10 +1267,7 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
                     None
                 };
                 if let Some(bounds) = bounds {
-                    spans.push(Span::<T>::from_usize(p, bounds.region_end));
-                    is_fence.push(true);
-                    clean_len.push(bounds.content_len);
-                    inner.push(Some(bounds.body));
+                    emit(p, bounds.region_end, bounds.reparse);
                     pos = bounds.resume;
                     continue;
                 }
@@ -1306,11 +1312,12 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
                 Opaque::Sym => {
                     match sym_close(source, run_end, b, count, escape, breaks, enter_line) {
                         Some(close_end) => {
-                            spans.push(Span::<T>::from_usize(p, close_end));
-                            is_fence.push(false);
-                            let end = close_end - count as usize;
-                            clean_len.push(inline_content_len(run_end, end, run));
-                            inner.push(Some((run_end, end)));
+                            let reparse = max_inline.and_then(|limit| {
+                                let end = close_end - count as usize;
+                                (inline_content_len(run_end, end, run) as u64 > limit)
+                                    .then_some((run_end, end))
+                            });
+                            emit(p, close_end, reparse);
                             pos = close_end;
                         }
                         None => pos = run_end,
@@ -1324,10 +1331,10 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
                     pos = run_end;
                     for o in p..run_end {
                         if let Some(q) = rings[ri].close(source, o, bytes, &mut enter_line) {
-                            spans.push(Span::<T>::from_usize(o, q + 1));
-                            is_fence.push(false);
-                            clean_len.push(inline_content_len(o + 1, q, run));
-                            inner.push(Some((o + 1, q)));
+                            let reparse = max_inline
+                                .filter(|&limit| inline_content_len(o + 1, q, run) as u64 > limit)
+                                .map(|_| (o + 1, q));
+                            emit(o, q + 1, reparse);
                             pos = q + 1;
                             break;
                         }
@@ -1340,10 +1347,12 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
                     }
                     match asym_close(source, run_end, asym[ri].1, escape, breaks, enter_line) {
                         Ok(cp) => {
-                            spans.push(Span::<T>::from_usize(p, cp + 1));
-                            is_fence.push(false);
-                            clean_len.push(inline_content_len(run_end, cp, run));
-                            inner.push(Some((run_end, cp)));
+                            let reparse = max_inline
+                                .filter(|&limit| {
+                                    inline_content_len(run_end, cp, run) as u64 > limit
+                                })
+                                .map(|_| (run_end, cp));
+                            emit(p, cp + 1, reparse);
                             pos = cp + 1;
                         }
                         Err(stop) => {
@@ -1366,13 +1375,14 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
                         Some((first_close, close)) => {
                             let open = run_end - 1;
                             let end = close + 1;
-                            spans.push(Span::<T>::from_usize(open, end));
-                            is_fence.push(false);
-                            clean_len.push(
-                                inline_content_len(run_end, first_close, run)
-                                    + inline_content_len(first_close + 2, close, run),
-                            );
-                            inner.push(Some((run_end, close)));
+                            let reparse = max_inline
+                                .filter(|&limit| {
+                                    let len = inline_content_len(run_end, first_close, run)
+                                        + inline_content_len(first_close + 2, close, run);
+                                    len as u64 > limit
+                                })
+                                .map(|_| (run_end, close));
+                            emit(open, end, reparse);
                             pos = end;
                         }
                         None => pos = run_end,
@@ -1380,59 +1390,6 @@ impl<T: crate::span::SpanIndex> ParseContext<T> {
                 }
             }
         }
-
-        let mut out = Built {
-            spans: Vec::with_capacity(spans.len()),
-            is_fence: Vec::with_capacity(spans.len()),
-            clean_len: Vec::with_capacity(spans.len()),
-            inner: Vec::with_capacity(spans.len()),
-            classes,
-        };
-        for i in 0..spans.len() {
-            let over = if is_fence[i] {
-                max_block.is_some_and(|l| clean_len[i] as u64 > l)
-            } else {
-                max_inline.is_some_and(|l| clean_len[i] as u64 > l)
-            };
-            if !over {
-                out.spans.push(spans[i]);
-                out.is_fence.push(is_fence[i]);
-                out.clean_len.push(clean_len[i]);
-                out.inner.push(inner[i]);
-                continue;
-            }
-            if depth >= lines.max_nest {
-                continue;
-            }
-            let Some((s, e)) = inner[i] else {
-                continue;
-            };
-            if s >= e {
-                continue;
-            }
-            let sub = Self::build_inner(
-                &source[s..e],
-                escape,
-                lines,
-                sym,
-                asym,
-                chained,
-                0,
-                max_inline,
-                max_block,
-                depth + 1,
-            );
-            for j in 0..sub.spans.len() {
-                out.spans.push(Span::<T>::from_usize(
-                    sub.spans[j].start_usize() + s,
-                    sub.spans[j].end_usize() + s,
-                ));
-                out.is_fence.push(sub.is_fence[j]);
-                out.clean_len.push(sub.clean_len[j]);
-                out.inner.push(sub.inner[j].map(|(a, b)| (a + s, b + s)));
-            }
-        }
-        out
     }
 }
 
@@ -1624,27 +1581,30 @@ fn fence_closes(
 
 /// Streaming search for the closing line of a top-level fence: `memchr` for
 /// the fence byte, line-start check, then `parse_block!`'s close condition.
-/// Returns the close line's end, or `len` for an unclosed fence. Content
-/// lines inside the block are never walked.
+/// The opaque range ends at the close line's end, or at EOF for an unclosed
+/// fence. The scan does not walk content lines.
 fn fence_close_scan(
     src: &[u8],
     open_line_end: usize,
-    len: usize,
     byte: u8,
     open_count: u32,
     lines: &LineModel,
+    max_block: Option<u64>,
 ) -> FenceBounds {
+    let len = src.len();
     let eol = lines.eol;
     let body_start = open_line_end.saturating_add(1).min(len);
+    let bounds = |region_end, resume, body_end: usize| FenceBounds {
+        region_end,
+        resume,
+        reparse: max_block
+            .filter(|&limit| (body_end - body_start) as u64 > limit)
+            .map(|_| (body_start, body_end)),
+    };
     let mut search = body_start;
     loop {
         let Some(r) = memchr::memchr(byte, &src[search..]) else {
-            return FenceBounds {
-                region_end: len,
-                resume: len,
-                body: (body_start, len),
-                content_len: len - body_start,
-            };
+            return bounds(len, len, len);
         };
         let q = search + r;
         if q > 0 && src[q - 1] != eol {
@@ -1654,12 +1614,7 @@ fn fence_close_scan(
         let cle = find_line_end(src, q, eol);
         let ce = lines.content_end(src, q, cle);
         if fence_closes(src, q, ce, byte, open_count, lines.sep, lines.tab) {
-            return FenceBounds {
-                region_end: cle,
-                resume: cle.saturating_add(1).min(len),
-                body: (body_start, q),
-                content_len: q - body_start,
-            };
+            return bounds(cle, cle.saturating_add(1).min(len), q);
         }
         search = if cle < len { cle + 1 } else { len };
     }
@@ -1861,6 +1816,43 @@ mod tests {
             &[EXAMPLE_LINKS],
             0,
         )
+    }
+
+    #[test]
+    fn caps_apply_independently_during_context_scan() {
+        let src = b"`long` `ok`\n~~~\n`deep`\n~~~\n`x`";
+        const RULES: &[BlockSimpleRule] = &[BlockSimpleRule::Fence {
+            bytes: ByteSet::from_bytes(b"~"),
+            min: 3,
+        }];
+        for (inline, block, expected) in [
+            (
+                None,
+                None,
+                &["`long`", "`ok`", "~~~\n`deep`\n~~~", "`x`"][..],
+            ),
+            (Some(2), None, &["`ok`", "~~~\n`deep`\n~~~", "`x`"][..]),
+            (None, Some(4), &["`long`", "`ok`", "`deep`", "`x`"][..]),
+            (Some(2), Some(4), &["`ok`", "`x`"][..]),
+        ] {
+            let ctx = ParseContext::<u16>::build_with_limits_offset(
+                src,
+                b'\\',
+                fences(RULES),
+                &[(b'`', 1)],
+                &[],
+                &[],
+                32,
+                inline,
+                block,
+            );
+            let found: Vec<_> = ctx
+                .spans()
+                .iter()
+                .map(|&s| str::from_utf8(&src[s.start_usize()..s.end_usize()]).unwrap())
+                .collect();
+            assert_eq!(found, expected, "inline={inline:?}, block={block:?}");
+        }
     }
 
     fn kinds(src: &[u8], model: LineModel) -> Vec<LineKind> {
