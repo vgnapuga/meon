@@ -417,6 +417,7 @@ macro_rules! parse_text {
 
             let mut _active_stack: [(usize, usize); $maxn] = [(0, 0); $maxn];
             let mut _active_depth: usize = 0;
+            let mut _cont_prefix_bytes = $crate::parse_block!(@choose $max_block, { () }, { [0usize; $maxn] });
             let mut pos: usize = 0;
             let _reparse_depth: usize = 0;
             let mut para_start: ::core::option::Option<usize> = ::core::option::Option::None;
@@ -534,8 +535,11 @@ macro_rules! parse_text {
                         _active_depth > 0 && _active_stack.get(_active_depth - 1).map_or(false, |stack| stack.0 != 0)
                     };
 
-                    if !is_fence {
-                        $crate::parse_text!(@close_stack _active_stack, _active_depth, state, src, pos,
+                    if is_fence {
+                        $crate::parse_block!(@blank_cont $max_block, _cont_prefix_bytes, _active_stack,
+                            _active_depth, src, pos, current_line_end, $sep, $tab);
+                    } else {
+                        $crate::parse_text!(@close_stack _active_stack, _active_depth, _cont_prefix_bytes, state, src, pos,
                             max_block = $max_block, max_inline = $max_inline,
                             para = $para, reparse = $reparse, eol = $eol, crlf = $crlf,
                             sep = $sep, tab = $tab, maxn = $maxn ;
@@ -564,6 +568,7 @@ macro_rules! parse_text {
                 }
 
                 let line_start = pos;
+                let mut _counted_depth = 0usize;
 
                 let mut line_consumed = false;
                 let mut line_start_progress = true;
@@ -581,7 +586,8 @@ macro_rules! parse_text {
                         nl = next_line_start,
                         sep = $sep, tab = $tab, max_nest = $maxn,
                         max_block = $max_block, max_inline = $max_inline,
-                        para = $para, reparse = $reparse, eol = $eol, crlf = $crlf ;
+                        para = $para, reparse = $reparse, eol = $eol, crlf = $crlf,
+                        cont_prefixes = [_cont_prefix_bytes, _counted_depth] ;
                         block_simple { $($sr)* } block { $($br)* }
                     ) {
                         ::core::option::Option::Some((opened, cs)) => {
@@ -731,7 +737,7 @@ macro_rules! parse_text {
             flush_cont!();
             flush_para_inline!(len);
             close_para!(len);
-            $crate::parse_text!(@close_stack _active_stack, _active_depth, state, src, len,
+            $crate::parse_text!(@close_stack _active_stack, _active_depth, _cont_prefix_bytes, state, src, len,
                 max_block = $max_block, max_inline = $max_inline,
                 para = $para, reparse = $reparse, eol = $eol, crlf = $crlf,
                 sep = $sep, tab = $tab, maxn = $maxn ;
@@ -855,7 +861,7 @@ macro_rules! parse_text {
     // caller, on a blank line), top → down. Each frame's span is dispatched to
     // the field of the rule that opened it by `parse_block!`'s `@close_frame`
     // arm.
-    (@close_stack $stack:ident, $depth:ident, $st:ident, $src:ident, $pos:expr,
+    (@close_stack $stack:ident, $depth:ident, $prefixes:ident, $st:ident, $src:ident, $pos:expr,
         max_block = $max_block:tt, max_inline = $max_inline:tt,
         para = $para:ident, reparse = $reparse:tt, eol = $eol:literal, crlf = $crlf:ident,
         sep = $sep:literal, tab = $tab:literal, maxn = $maxn:literal ;
@@ -865,7 +871,7 @@ macro_rules! parse_text {
             $depth -= 1;
             $crate::parse_block!(@close_frame
                 $st, $src, $pos, $pos, $stack, $depth,
-                ($max_block, $para, $reparse, $eol, $crlf, $sep, $tab, $maxn) ;
+                ($max_block, $para, $reparse, $eol, $crlf, $sep, $tab, $maxn, [$prefixes]) ;
                 $($sr)*);
         }
     };

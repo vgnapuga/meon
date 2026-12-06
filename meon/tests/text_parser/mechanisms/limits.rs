@@ -65,6 +65,7 @@ mod limited {
             block_simple {
                 fence(b'`', min = 3) => fenced_codes [10];
                 cont(b'>') => blockquotes [10];
+                cont(b'|') => pipes [10];
             }
             block {
                 (b'-') |b|: Bullet { kind: b } => bullets [10];
@@ -227,6 +228,85 @@ mod limited {
         );
         assert_eq!(parsed.blockquotes.len(), 1);
         assert_eq!(txt(nested, parsed.blockquotes[0]), "> a\n> > b\n");
+    }
+
+    #[test]
+    fn continuation_cap_survives_depth_changes() {
+        for (src, quotes, fallback) in [
+            (b"> >\n>x".as_slice(), &[">\n", "> >\n>x"][..], &[][..]),
+            (
+                b"> >\n> ab\n> > z\n",
+                &[">\n", "> z\n"],
+                &["> >\n> ab\n> > z\n"],
+            ),
+        ] {
+            let parsed = LimitedParser::parse_unchecked(src);
+            let ctx = LimitedParser::context_unchecked(src);
+            let found: Vec<_> = LimitedParser::find_blockquotes_unchecked(src).collect();
+            let in_context: Vec<_> =
+                LimitedParser::find_context_blockquotes_unchecked(src, &ctx).collect();
+            assert_eq!(found.as_slice(), parsed.blockquotes.as_slice());
+            assert_eq!(in_context, found);
+            assert_eq!(
+                found.iter().map(|&s| txt(src, s)).collect::<Vec<_>>(),
+                quotes
+            );
+            assert_eq!(
+                parsed
+                    .paragraphs
+                    .iter()
+                    .map(|&s| txt(src, s))
+                    .collect::<Vec<_>>(),
+                fallback,
+            );
+        }
+
+        let src = b"> |xy\r\n>\t|z\r\n> ccc";
+        let parsed = LimitedParser::parse_unchecked(src);
+        assert!(parsed.blockquotes.is_empty());
+        assert!(parsed.pipes.is_empty());
+        assert_eq!(
+            parsed
+                .paragraphs
+                .iter()
+                .map(|&s| txt(src, s))
+                .collect::<Vec<_>>(),
+            ["|xy\r\n>\t|z\r\n", "> |xy\r\n>\t|z\r\n> ccc"],
+        );
+
+        let src = b"> |a\r\n>\t|\r\n> ccc";
+        let parsed = LimitedParser::parse_unchecked(src);
+        assert!(parsed.blockquotes.is_empty());
+        assert_eq!(
+            parsed
+                .pipes
+                .iter()
+                .map(|&s| txt(src, s))
+                .collect::<Vec<_>>(),
+            ["|a\r\n>\t|\r\n"],
+        );
+    }
+
+    #[test]
+    fn continuation_cap_skips_partial_prefix_on_blank_fence_lines() {
+        define_parser!(SpaceCont {
+            sep = b' ', eol = b'\n', tab = b'\t', escape = b'\\';
+            limits { max_nest = 3; max_block_span = 8; }
+            inline { fallback => texts [10]; }
+            blocks {
+                block_simple {
+                    cont(b' ') => spaces [10];
+                    cont(b'|') => pipes [10];
+                    fence(b'~', min = 3) => fences [10];
+                }
+                fallback => paragraphs [10];
+            }
+        });
+
+        let src = b" | ~~~\n  \n  ";
+        let parsed = SpaceContParser::parse_unchecked(src);
+        assert_eq!(parsed.spaces, [Span::new(0, 12)]);
+        assert_eq!(parsed.pipes, [Span::new(1, 12)]);
     }
 
     #[test]

@@ -70,7 +70,8 @@ pub fn block_content_end(src: &[u8], start: usize, end: usize, breaks: LineBreak
 /// the full parser's close order.
 ///
 /// The frames open across lines are kept, as in the full parse, in a fixed
-/// array of `N` entries: no allocation, and no cap but the grammar's own.
+/// array of `N` entries. A content cap uses the prefix lengths accumulated
+/// as those frames open and continue.
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
@@ -84,6 +85,8 @@ pub struct ContIter<'a, const N: usize, O: SpanIndex = u32> {
     pos: usize,
     /// Start offsets of currently-open frames, outermost first.
     open: [O; N],
+    /// Prefix bytes excluded from each open frame's content.
+    prefix_bytes: [O; N],
     open_len: usize,
     /// Closed spans buffered in emit (innermost-first) order, drained by `next`.
     pending: [Span<O>; N],
@@ -126,6 +129,7 @@ impl<'a, const N: usize, O: SpanIndex> ContIter<'a, N, O> {
             tab,
             pos: 0,
             open: [O::from_usize(0); N],
+            prefix_bytes: [O::from_usize(0); N],
             open_len: 0,
             pending: [Span::<O>::from_usize(0, 0); N],
             pending_len: 0,
@@ -165,14 +169,18 @@ impl<'a, const N: usize, O: SpanIndex> ContIter<'a, N, O> {
             if let Some(limit) = self.content_limit {
                 let start = span.start_usize();
                 let content_end = block_content_end(self.src, start, end, self.breaks);
-                let content_len = marked_content_len(
-                    &self.src[start..content_end],
-                    &[self.byte],
-                    &[self.byte; N][..=i],
-                    self.breaks,
-                    self.sep,
-                    self.tab,
-                );
+                let content_len = if self.breaks.eol == self.eol {
+                    content_end - start - self.prefix_bytes[i].to_usize()
+                } else {
+                    marked_content_len(
+                        &self.src[start..content_end],
+                        &[self.byte],
+                        &[self.byte; N][..=i],
+                        self.breaks,
+                        self.sep,
+                        self.tab,
+                    )
+                };
                 if content_len as u64 > limit {
                     continue;
                 }
@@ -234,36 +242,42 @@ impl<const N: usize, O: SpanIndex> Iterator for ContIter<'_, N, O> {
                 q
             };
 
-            // Process the marker line at `ls` (a line start by construction):
-            // peel the open frames, then open new ones — the same
-            // peel/open/close machinery as `parse_block!`, re-peeling the
-            // line whenever a missing marker closed part of the stack.
+            // Peel the frames whose markers continue on this line. A
+            // missing marker closes the remaining frames at the line start.
             let le = find_line_end(src, ls, self.eol);
-            loop {
-                let mut cur = ls;
-                let mut fi = 0;
-                let mut broke = false;
-                while fi < self.open_len {
-                    if cur < le && src[cur] == self.byte {
-                        cur = self.consume_marker(cur, le);
-                        fi += 1;
-                    } else {
-                        self.close_from(fi, ls);
-                        broke = true;
-                        break;
-                    }
-                }
-                if !broke {
-                    // Open phase: further markers open new frames, bounded by
-                    // the grammar's `max_nest` cap. Markers past the cap are
-                    // ordinary content, matching the full parse.
-                    while cur < le && src[cur] == self.byte && self.open_len < N {
-                        self.open[self.open_len] = O::from_usize(cur);
-                        self.open_len += 1;
-                        cur = self.consume_marker(cur, le);
-                    }
+            let measure = self.content_limit.is_some() && self.breaks.eol == self.eol;
+            let content_end = if measure {
+                self.breaks.content_end(src, ls, le)
+            } else {
+                le
+            };
+            let mut cur = ls;
+            let mut depth = 0;
+            while depth < self.open_len {
+                if cur == le || src[cur] != self.byte {
+                    self.close_from(depth, ls);
                     break;
                 }
+                cur = self.consume_marker(cur, le);
+                if measure {
+                    let prefix_len = cur.min(content_end) - ls;
+                    self.prefix_bytes[depth] =
+                        O::from_usize(self.prefix_bytes[depth].to_usize() + prefix_len);
+                }
+                depth += 1;
+            }
+
+            // New frames start at their own marker. On this first line they
+            // exclude only that marker and its optional separator.
+            while cur < le && src[cur] == self.byte && self.open_len < N {
+                self.open[self.open_len] = O::from_usize(cur);
+                let next = self.consume_marker(cur, le);
+                if measure {
+                    self.prefix_bytes[self.open_len] =
+                        O::from_usize(next.min(content_end).saturating_sub(cur));
+                }
+                self.open_len += 1;
+                cur = next;
             }
 
             self.pos = if le < len { le + 1 } else { len };
