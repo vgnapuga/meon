@@ -218,7 +218,7 @@ Inherited from `meon`:
 
 ```toml
 [dependencies]
-meon = { version = "0.7", features = ["avx2"] }
+meon = { version = "1.0", features = ["avx2"] }
 ```
 
 ---
@@ -247,10 +247,10 @@ The three span caps are written as `0` (absent): `max_inline_span = 0`,
 `max_line_span = 0`, `max_block_span = 0`. The engine treats `0` as no cap,
 so no span is dropped for its length.
 
-`max_input_bytes` is not set, so the grammar does not reject large input.
-The checked `parse`, `find_*`, `find_context_*` and `context` methods still
-return `Result`; they simply never fail on length. Use `parse_unchecked` and
-the other `_unchecked` methods to skip the `Result` wrapper.
+The grammar uses the default `u32` offsets and omits the
+`max_input_bytes` check. Both checked and unchecked methods scan at most
+the first `u32::MAX` bytes. The checked methods return `Ok` directly,
+and the parsed content still borrows the entire input.
 
 Link and image components are opaque and balanced. `[a [b] c](url)` and
 `[t](https://x/a_(b))` each produce one link; bracket/parenthesis bytes inside

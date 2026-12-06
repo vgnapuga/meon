@@ -68,9 +68,17 @@ let content = MyFormatParser::parse(b"hello world\n").unwrap();
 For the full grammar reference see
 [`meon/README.md`](https://github.com/vgnapuga/meon/blob/main/meon/README.md).
 
-`limits { ... }` is optional: `offset` selects the span offset type (`u8`, `u16`, `u32`, default `u32`), `max_nest` sets the shared nesting cap, and `max_inline_span`, `max_line_span` and `max_block_span` cap emitted span lengths in bytes. `0` and the offset type's maximum mean absent, so no check or fallback code is generated; a value above the offset maximum is rejected.
+`limits { ... }` is optional. `offset` selects `u8`, `u16`, `u32` or `u64`
+(default `u32`). `max_nest` sets the shared nesting cap. The three
+`max_*_span` limits count content bytes, excluding the matching rule's
+delimiters and skipped separators. `0` and the offset type's maximum
+disable a span cap.
 
-`max_input_bytes` caps the source length. `0` and the offset type's maximum mean that maximum; `_` or an absent key means no check and the parser reads only the prefix that fits. When no check is generated, the checked methods return `Ok` directly. A value above the offset maximum is rejected.
+`max_input_bytes` checks the full input length in raw bytes. `0` and the
+offset type's maximum select that maximum. `_` or an absent key disable
+the check. All scans, including those started by `_unchecked` methods,
+read at most the prefix addressable by the offset type. Values above the
+offset type's maximum are rejected when compiling the grammar.
 
 ---
 
@@ -199,9 +207,11 @@ from a declarative macro, as exercised by `tests/ui/pass/macro_grammar.rs`.
 
 ## Cross-crate hygiene
 
-All macro calls emitted by the expansion are fully qualified via
-`proc_macro_crate::crate_name` so the generated code resolves correctly
-regardless of how `meon` is imported or renamed in `Cargo.toml`.
+Generated code uses the absolute dependency path resolved by
+`proc_macro_crate::crate_name`, including when the dependency is renamed
+in `Cargo.toml`. Each grammar has its own state type and private reparse
+helper, so a module can define multiple parsers. Metadata types,
+expressions and byte patterns resolve in the grammar's module.
 
 See [`ARCHITECTURE.md §16`](https://github.com/vgnapuga/meon/blob/main/ARCHITECTURE.md#16-cross-crate-macro-hygiene) - *GitHub*
 for the full explanation.

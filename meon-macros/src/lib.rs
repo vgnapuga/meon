@@ -125,18 +125,17 @@ use crate::strip::{flatten_invisible, strip};
 /// The span caps count content bytes with the matching rule's delimiters and
 /// skipped separators excluded. Reported spans can still include that syntax.
 ///
-/// `offset` selects the type of every generated `Span` and the hard upper
-/// bound on the input. `u8`/`u16`/`u32` use that type for span offsets; `u64`
-/// uses `u64` spans with `usize` positions internally. Parsing, standalone
-/// searches and context building all read the prefix that fits, including
-/// when called through an `_unchecked` method. The content's `source` field
-/// still borrows the entire input.
+/// `offset` selects the offset type used by generated spans, finders, the
+/// context map and the input length error. All scans read the prefix whose
+/// exclusive end fits in that type, including through `_unchecked`. The
+/// content's `source` field still borrows the entire input.
 ///
 /// The inline cap for `chained` and `key_value` uses the sum of both content
 /// spans' lengths. `line_simple` has no content. Fences count the body between
-/// their opening and closing lines. Continuation prefixes recognized by the
-/// parser are excluded from content length. Paragraphs and continuation blocks
-/// exclude their terminating line ending.
+/// their opening and closing lines, including any line endings in the body.
+/// Continuation prefixes recognized by the parser are excluded from content
+/// length. Paragraphs and continuation blocks exclude their terminating line
+/// ending.
 ///
 /// `0` and the selected offset type's maximum mean absent: no check is
 /// generated. A value above that maximum is
@@ -149,6 +148,9 @@ use crate::strip::{flatten_invisible, strip};
 /// selected maximum is a compile error. The check runs before any parser
 /// state or `Vec` is allocated.
 ///
+/// On 32-bit targets, the generated check truncates `u64` input limits
+/// above `usize::MAX`.
+///
 /// A span longer than its cap is not emitted:
 ///
 /// - an inline transparent span keeps its inner spans and its text;
@@ -156,8 +158,9 @@ use crate::strip::{flatten_invisible, strip};
 ///   reparsed;
 /// - a `chained` element is dropped and its interior is reparsed;
 /// - a `key_value` pair is dropped and is not reparsed;
-/// - a line or block item span goes to `blocks { fallback => ... }`;
-/// - an over-long fence is reparsed as paragraph runs and no longer opaque;
+/// - a line, block item, continuation block or fence span goes to
+///   `blocks { fallback => ... }`;
+/// - an over-limit fence body is also reparsed as paragraph runs;
 /// - a plain paragraph's block span is omitted but its inline scan still runs.
 ///
 /// A line of `sep` and `tab` bytes alone is as blank as an empty line: it
@@ -211,10 +214,11 @@ use crate::strip::{flatten_invisible, strip};
 /// }
 /// ```
 ///
-/// `allow_key_whitespace` trims space, tab, CR and LF immediately before
-/// `eq`, within the current key segment. The full parser can then use an
-/// opaque span ending there as the key. After `eq`, only `allow_sep` controls
-/// whether leading `sep` bytes are skipped.
+/// `allow_sep = true` trims consecutive `sep` bytes before `eq` and skips
+/// consecutive `sep` bytes after it. `allow_key_whitespace = true` also trims
+/// space, tab, CR and LF immediately before `eq`, within the current key
+/// segment. The full parser can use an opaque span ending at that boundary
+/// as the key.
 ///
 /// ## `lines { ... }` section
 ///

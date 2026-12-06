@@ -6,7 +6,7 @@ use std::fmt;
 ///
 /// The checked methods (`parse`, `find_*`, `find_context_*`, `context`)
 /// return this error before allocating any parser state. The `_unchecked`
-/// variants skip the check and keep the previous behaviour.
+/// variants skip that check and scan only the addressable input prefix.
 ///
 /// `T` is the grammar's offset type: `u8`, `u16`, `u32` or `u64`. It defaults
 /// to `u32`, matching the default [`Span`](crate::span::Span).

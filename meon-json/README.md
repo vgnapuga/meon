@@ -152,11 +152,10 @@ let inner = c.arrays_clean().next().unwrap();        // → b"1,2,3"
 let whole = c.arrays_raw().next().unwrap();          // → b"[1,2,3]"
 ```
 
-> **Raw, untrimmed member values.** Nothing trims a member value. Its span runs
-> from just after `:` (skipping at most one immediately-following space) to its
-> terminator, verbatim — trailing spaces, tabs, `\r`, and embedded `\n` are all
-> part of the raw span. Use the typing post-pass below if you want the clean,
-> whitespace-trimmed token instead.
+The raw value starts after the consecutive spaces following `:` and ends
+at the pair's terminator. Tabs following those spaces, embedded line
+breaks and whitespace before a closing comma or brace may remain in the
+span. The scalar typing pass trims the spans it classifies.
 
 ---
 
@@ -267,7 +266,7 @@ Inherited from `meon`:
 
 ```toml
 [dependencies]
-meon = { version = "0.7", features = ["avx2"] }
+meon = { version = "1.0", features = ["avx2"] }
 ```
 
 ---
@@ -281,10 +280,10 @@ deep container nesting within that cap. The three span caps are written as
 than 64 levels is parsed without panicking, but the over-cap containers are
 left untracked rather than represented as their own spans.
 
-`max_input_bytes` is not set, so the grammar does not reject large input.
-The checked `parse`, `find_*`, `find_context_*` and `context` methods still
-return `Result`; they simply never fail on length. Use `parse_unchecked` and
-the other `_unchecked` methods to skip the `Result` wrapper.
+The grammar uses the default `u32` offsets and omits the
+`max_input_bytes` check. Both checked and unchecked methods scan at most
+the first `u32::MAX` bytes. The checked methods return `Ok` directly,
+and the parsed content still borrows the entire input.
 
 ```rust
 let pretty = b"{\n  \"a\": {\n    \"b\": { \"c\": 1 }\n  }\n}";
@@ -309,9 +308,9 @@ This is a structural reader; several behaviours follow deliberately from that.
   classifier checks one byte, never the rest of the run.
 - **Array elements are not engine-tracked.** The engine stores each array's
   outer span only; per-element spans exist solely through the typing post-pass.
-- **Member values are raw and untrimmed.** Only a single leading space after
-  `:` is skipped (`allow_sep`); trailing whitespace, `\r`, and embedded `\n`
-  stay in the raw span. The typing layer trims; the structural field does not.
+- **Key whitespace is scoped to the inline run.** In the full parse, a
+  quoted key keeps its quotes and excludes spaces, tabs, CR and LF
+  immediately before `:` within the same inline run.
 - **Empty string `""` emits no `strings` span.** Its content is still
   recoverable from the raw member value.
 - **Nesting depth is capped at `max_nest = 64`.** Deeper structure is not
