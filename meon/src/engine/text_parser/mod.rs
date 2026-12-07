@@ -417,7 +417,7 @@ macro_rules! parse_text {
 
             let mut _active_stack: [(usize, usize); $maxn] = [(0, 0); $maxn];
             let mut _active_depth: usize = 0;
-            let mut _cont_prefix_bytes = $crate::parse_block!(@choose $max_block, { () }, { [0usize; $maxn] });
+            let mut _cont_prefix_bytes = $crate::parse_block!(@choose $max_block, {}, { [0usize; $maxn] });
             let mut pos: usize = 0;
             let _reparse_depth: usize = 0;
             let mut para_start: ::core::option::Option<usize> = ::core::option::Option::None;
