@@ -56,9 +56,9 @@ native speed.
 
 | Corpus  | `meon-md`                    | `pulldown-cmark`        | `comrak`                |
 |---------|------------------------------|-------------------------|-------------------------|
-| `plain` | 3.07 -> 2.96 GiB/s (**-4%**) | 880 -> 536 MiB/s (-39%) | 260 -> 119 MiB/s (-54%) |
-| `hot`   | 981 -> 976 MiB/s (**-1%**)   | 159 -> 86 MiB/s (-46%)  | 43 -> 23 MiB/s (-47%)   |
-| `heavy` | 806 -> 808 MiB/s (**0%**)    | 115 -> 70 MiB/s (-39%)  | 32 -> 19 MiB/s (-41%)   |
+| `plain` | 2.85 -> 2.76 GiB/s (**-3%**) | 893 -> 547 MiB/s (-39%) | 326 -> 161 MiB/s (-51%) |
+| `hot`   | 991 -> 996 MiB/s (**+1%**)   | 138 -> 90 MiB/s (-35%)  | 63 -> 31 MiB/s (-50%)   |
+| `heavy` | 812 -> 821 MiB/s (**+1%**)   | 115 -> 69 MiB/s (-41%)  | 48 -> 26 MiB/s (-45%)   |
 
 Single-kind extraction on the same big corpora runs at `memchr` speed over
 that kind's markers: `find_headings` at 7-17 GiB/s on `hot` / `heavy`,

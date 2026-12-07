@@ -1,0 +1,146 @@
+   Compiling benches v0.0.0 (/home/onenull/projects/rust/meon/benches)
+    Finished `bench` profile [optimized + debuginfo] target(s) in 1.72s
+     Running benches/meon-json_compare.rs (target/release/deps/meon_json_compare-704f0113db36d255)
+┌─ corpus: numbers
+│  size:          218.34 MiB  (228944439 bytes)
+│  structural:         1     (0.0 per KiB)
+│
+│      objects:         0      arrays:         1     strings:         0
+│      members:         0     scalars:         0       loose:         1
+│  typed: nums:  15000000       trues:   5000000      falses:   5000000     nulls:   5000000
+└─
+Benchmarking json-compare/numbers/meon-structural
+Benchmarking json-compare/numbers/meon-structural: Warming up for 3.0000 s
+Benchmarking json-compare/numbers/meon-structural: Collecting 20 samples in estimated 14.469 s (60 iterations)
+Benchmarking json-compare/numbers/meon-structural: Analyzing
+json-compare/numbers/meon-structural
+                        time:   [240.97 ms 241.06 ms 241.16 ms]
+                        thrpt:  [905.36 MiB/s 905.73 MiB/s 906.07 MiB/s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking json-compare/numbers/meon-typed
+Benchmarking json-compare/numbers/meon-typed: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 12.3s, or reduce sample count to 10.
+Benchmarking json-compare/numbers/meon-typed: Collecting 20 samples in estimated 12.276 s (20 iterations)
+Benchmarking json-compare/numbers/meon-typed: Analyzing
+json-compare/numbers/meon-typed
+                        time:   [609.42 ms 612.33 ms 615.68 ms]
+                        thrpt:  [354.63 MiB/s 356.57 MiB/s 358.27 MiB/s]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high mild
+Benchmarking json-compare/numbers/simd-json
+Benchmarking json-compare/numbers/simd-json: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 20.7s, or reduce sample count to 10.
+Benchmarking json-compare/numbers/simd-json: Collecting 20 samples in estimated 20.750 s (20 iterations)
+Benchmarking json-compare/numbers/simd-json: Analyzing
+json-compare/numbers/simd-json
+                        time:   [915.84 ms 917.11 ms 918.44 ms]
+                        thrpt:  [237.73 MiB/s 238.07 MiB/s 238.40 MiB/s]
+Benchmarking json-compare/numbers/sonic-rs
+Benchmarking json-compare/numbers/sonic-rs: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 17.3s, or reduce sample count to 10.
+Benchmarking json-compare/numbers/sonic-rs: Collecting 20 samples in estimated 17.288 s (20 iterations)
+Benchmarking json-compare/numbers/sonic-rs: Analyzing
+json-compare/numbers/sonic-rs
+                        time:   [861.82 ms 862.41 ms 862.97 ms]
+                        thrpt:  [253.01 MiB/s 253.17 MiB/s 253.35 MiB/s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+
+┌─ corpus: objects
+│  size:          150.36 MiB  (157666671 bytes)
+│  structural:  24000001     (155.9 per KiB)
+│
+│      objects:   2000000      arrays:         1     strings:  12000000
+│      members:  10000000     scalars:         0       loose:         1
+│  typed: nums:   4000000       trues:   1000000      falses:   1000000     nulls:   2000000
+└─
+Benchmarking json-compare/objects/meon-structural
+Benchmarking json-compare/objects/meon-structural: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 10.0s, or reduce sample count to 10.
+Benchmarking json-compare/objects/meon-structural: Collecting 20 samples in estimated 10.020 s (20 iterations)
+Benchmarking json-compare/objects/meon-structural: Analyzing
+json-compare/objects/meon-structural
+                        time:   [500.69 ms 500.93 ms 501.21 ms]
+                        thrpt:  [300.00 MiB/s 300.17 MiB/s 300.31 MiB/s]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking json-compare/objects/meon-typed
+Benchmarking json-compare/objects/meon-typed: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 13.5s, or reduce sample count to 10.
+Benchmarking json-compare/objects/meon-typed: Collecting 20 samples in estimated 13.520 s (20 iterations)
+Benchmarking json-compare/objects/meon-typed: Analyzing
+json-compare/objects/meon-typed
+                        time:   [684.22 ms 686.90 ms 689.55 ms]
+                        thrpt:  [218.06 MiB/s 218.90 MiB/s 219.76 MiB/s]
+Benchmarking json-compare/objects/simd-json
+Benchmarking json-compare/objects/simd-json: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 15.2s, or reduce sample count to 10.
+Benchmarking json-compare/objects/simd-json: Collecting 20 samples in estimated 15.151 s (20 iterations)
+Benchmarking json-compare/objects/simd-json: Analyzing
+json-compare/objects/simd-json
+                        time:   [674.64 ms 675.94 ms 677.78 ms]
+                        thrpt:  [221.84 MiB/s 222.45 MiB/s 222.88 MiB/s]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) low mild
+  1 (5.00%) high severe
+Benchmarking json-compare/objects/sonic-rs
+Benchmarking json-compare/objects/sonic-rs: Warming up for 3.0000 s
+Benchmarking json-compare/objects/sonic-rs: Collecting 20 samples in estimated 16.953 s (40 iterations)
+Benchmarking json-compare/objects/sonic-rs: Analyzing
+json-compare/objects/sonic-rs
+                        time:   [422.01 ms 422.73 ms 423.30 ms]
+                        thrpt:  [355.22 MiB/s 355.69 MiB/s 356.30 MiB/s]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) low severe
+
+┌─ corpus: nested
+│  size:          122.49 MiB  (128444451 bytes)
+│  structural:  29000001     (231.2 per KiB)
+│
+│      objects:   5000000      arrays:   1000001     strings:  13000000
+│      members:  10000000     scalars:         0       loose:         1
+│  typed: nums:   4000000       trues:   1000000      falses:         0     nulls:         0
+└─
+Benchmarking json-compare/nested/meon-structural
+Benchmarking json-compare/nested/meon-structural: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 12.0s, or reduce sample count to 10.
+Benchmarking json-compare/nested/meon-structural: Collecting 20 samples in estimated 11.983 s (20 iterations)
+Benchmarking json-compare/nested/meon-structural: Analyzing
+json-compare/nested/meon-structural
+                        time:   [600.93 ms 603.90 ms 607.04 ms]
+                        thrpt:  [201.79 MiB/s 202.84 MiB/s 203.84 MiB/s]
+Benchmarking json-compare/nested/meon-typed
+Benchmarking json-compare/nested/meon-typed: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 15.3s, or reduce sample count to 10.
+Benchmarking json-compare/nested/meon-typed: Collecting 20 samples in estimated 15.266 s (20 iterations)
+Benchmarking json-compare/nested/meon-typed: Analyzing
+json-compare/nested/meon-typed
+                        time:   [764.30 ms 765.74 ms 767.08 ms]
+                        thrpt:  [159.69 MiB/s 159.97 MiB/s 160.27 MiB/s]
+Benchmarking json-compare/nested/simd-json
+Benchmarking json-compare/nested/simd-json: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 15.4s, or reduce sample count to 10.
+Benchmarking json-compare/nested/simd-json: Collecting 20 samples in estimated 15.431 s (20 iterations)
+Benchmarking json-compare/nested/simd-json: Analyzing
+json-compare/nested/simd-json
+                        time:   [695.81 ms 697.32 ms 698.87 ms]
+                        thrpt:  [175.28 MiB/s 175.67 MiB/s 176.05 MiB/s]
+Benchmarking json-compare/nested/sonic-rs
+Benchmarking json-compare/nested/sonic-rs: Warming up for 3.0000 s
+Benchmarking json-compare/nested/sonic-rs: Collecting 20 samples in estimated 18.977 s (40 iterations)
+Benchmarking json-compare/nested/sonic-rs: Analyzing
+json-compare/nested/sonic-rs
+                        time:   [471.71 ms 472.53 ms 473.32 ms]
+                        thrpt:  [258.80 MiB/s 259.23 MiB/s 259.68 MiB/s]
+

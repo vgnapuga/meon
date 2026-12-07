@@ -1,0 +1,1156 @@
+
+┌─ corpus: plain
+│  size:          2.80 MiB  (2937800 bytes)
+│  elements:         2     (0.0 per KiB)
+│  span mem:      0.00 MiB  (~0.0% of input, 8 B/span lower bound)
+│
+│          headings:         0 √    thematic_breaks:         0 √         paragraphs:         1 √
+│       blockquotes:         0 √       fenced_codes:         0 √       bullet_items:         0 √
+│     ordered_items:         0 √              bolds:         0 √            italics:         0 √
+│      bold_italics:         0 √              codes:         0 √              links:         0 √
+│         autolinks:         0 √        hard_breaks:         0 √              texts:         1 √
+└─
+│  full-vs-standalone counts:
+    find_codes         full=       0  standalone=       0
+Benchmarking standalone/plain/find_codes
+Benchmarking standalone/plain/find_codes: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_codes: Collecting 20 samples in estimated 10.000 s (339k iterations)
+Benchmarking standalone/plain/find_codes: Analyzing
+standalone/plain/find_codes
+                        time:   [29.596 µs 30.117 µs 30.952 µs]
+                        thrpt:  [88.397 GiB/s 90.848 GiB/s 92.448 GiB/s]
+                 change:
+                        time:   [+6.4468% +10.050% +13.204%] (p = 0.00 < 0.05)
+                        thrpt:  [−11.664% −9.1319% −6.0563%]
+                        Performance has regressed.
+    find_italics       full=       0  standalone=       0
+Benchmarking standalone/plain/find_italics
+Benchmarking standalone/plain/find_italics: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_italics: Collecting 20 samples in estimated 10.006 s (346k iterations)
+Benchmarking standalone/plain/find_italics: Analyzing
+standalone/plain/find_italics
+                        time:   [31.642 µs 32.973 µs 34.194 µs]
+                        thrpt:  [80.014 GiB/s 82.979 GiB/s 86.468 GiB/s]
+                 change:
+                        time:   [−12.480% −10.358% −7.7095%] (p = 0.00 < 0.05)
+                        thrpt:  [+8.3535% +11.555% +14.259%]
+                        Performance has improved.
+    find_bolds         full=       0  standalone=       0
+Benchmarking standalone/plain/find_bolds
+Benchmarking standalone/plain/find_bolds: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_bolds: Collecting 20 samples in estimated 10.007 s (319k iterations)
+Benchmarking standalone/plain/find_bolds: Analyzing
+standalone/plain/find_bolds
+                        time:   [32.184 µs 32.818 µs 33.678 µs]
+                        thrpt:  [81.241 GiB/s 83.369 GiB/s 85.011 GiB/s]
+                 change:
+                        time:   [+4.3982% +6.2656% +8.0025%] (p = 0.00 < 0.05)
+                        thrpt:  [−7.4096% −5.8962% −4.2129%]
+                        Performance has regressed.
+Found 4 outliers among 20 measurements (20.00%)
+  4 (20.00%) low mild
+    find_bold_italics  full=       0  standalone=       0
+Benchmarking standalone/plain/find_bold_italics
+Benchmarking standalone/plain/find_bold_italics: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_bold_italics: Collecting 20 samples in estimated 10.003 s (331k iterations)
+Benchmarking standalone/plain/find_bold_italics: Analyzing
+standalone/plain/find_bold_italics
+                        time:   [29.488 µs 29.557 µs 29.631 µs]
+                        thrpt:  [92.337 GiB/s 92.568 GiB/s 92.786 GiB/s]
+                 change:
+                        time:   [−6.8354% −4.3403% −1.6897%] (p = 0.00 < 0.05)
+                        thrpt:  [+1.7188% +4.5372% +7.3369%]
+                        Performance has improved.
+    find_autolinks     full=       0  standalone=       0
+Benchmarking standalone/plain/find_autolinks
+Benchmarking standalone/plain/find_autolinks: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_autolinks: Collecting 20 samples in estimated 10.006 s (329k iterations)
+Benchmarking standalone/plain/find_autolinks: Analyzing
+standalone/plain/find_autolinks
+                        time:   [30.821 µs 30.864 µs 30.902 µs]
+                        thrpt:  [88.539 GiB/s 88.648 GiB/s 88.773 GiB/s]
+                 change:
+                        time:   [−2.8411% −1.4213% +0.1109%] (p = 0.08 > 0.05)
+                        thrpt:  [−0.1108% +1.4418% +2.9242%]
+                        No change in performance detected.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low severe
+    find_links         full=       0  standalone=       0
+Benchmarking standalone/plain/find_links
+Benchmarking standalone/plain/find_links: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_links: Collecting 20 samples in estimated 10.005 s (326k iterations)
+Benchmarking standalone/plain/find_links: Analyzing
+standalone/plain/find_links
+                        time:   [28.717 µs 28.807 µs 28.949 µs]
+                        thrpt:  [94.511 GiB/s 94.979 GiB/s 95.276 GiB/s]
+                 change:
+                        time:   [−7.3633% −6.0019% −4.0486%] (p = 0.00 < 0.05)
+                        thrpt:  [+4.2194% +6.3851% +7.9486%]
+                        Performance has improved.
+    find_headings      full=       0  standalone=       0
+Benchmarking standalone/plain/find_headings
+Benchmarking standalone/plain/find_headings: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_headings: Collecting 20 samples in estimated 10.004 s (337k iterations)
+Benchmarking standalone/plain/find_headings: Analyzing
+standalone/plain/find_headings
+                        time:   [28.767 µs 28.875 µs 29.000 µs]
+                        thrpt:  [94.347 GiB/s 94.755 GiB/s 95.111 GiB/s]
+                 change:
+                        time:   [−8.1294% −7.5788% −7.0358%] (p = 0.00 < 0.05)
+                        thrpt:  [+7.5683% +8.2002% +8.8487%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+    find_thematic_breaks full=       0  standalone=       0
+Benchmarking standalone/plain/find_thematic_breaks
+Benchmarking standalone/plain/find_thematic_breaks: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_thematic_breaks: Collecting 20 samples in estimated 10.005 s (232k iterations)
+Benchmarking standalone/plain/find_thematic_breaks: Analyzing
+standalone/plain/find_thematic_breaks
+                        time:   [40.509 µs 41.082 µs 41.822 µs]
+                        thrpt:  [65.421 GiB/s 66.600 GiB/s 67.541 GiB/s]
+                 change:
+                        time:   [−2.6569% −0.5521% +1.8120%] (p = 0.64 > 0.05)
+                        thrpt:  [−1.7797% +0.5551% +2.7294%]
+                        No change in performance detected.
+    find_fenced_codes  full=       0  standalone=       0
+Benchmarking standalone/plain/find_fenced_codes
+Benchmarking standalone/plain/find_fenced_codes: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_fenced_codes: Collecting 20 samples in estimated 10.004 s (318k iterations)
+Benchmarking standalone/plain/find_fenced_codes: Analyzing
+standalone/plain/find_fenced_codes
+                        time:   [31.008 µs 31.189 µs 31.502 µs]
+                        thrpt:  [86.853 GiB/s 87.725 GiB/s 88.237 GiB/s]
+                 change:
+                        time:   [+5.5482% +6.8108% +8.2172%] (p = 0.00 < 0.05)
+                        thrpt:  [−7.5933% −6.3765% −5.2566%]
+                        Performance has regressed.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+    find_blockquotes   full=       0  standalone=       0
+Benchmarking standalone/plain/find_blockquotes
+Benchmarking standalone/plain/find_blockquotes: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_blockquotes: Collecting 20 samples in estimated 10.000 s (328k iterations)
+Benchmarking standalone/plain/find_blockquotes: Analyzing
+standalone/plain/find_blockquotes
+                        time:   [29.518 µs 30.473 µs 31.785 µs]
+                        thrpt:  [86.079 GiB/s 89.787 GiB/s 92.689 GiB/s]
+                 change:
+                        time:   [−8.4476% −4.5973% −0.6325%] (p = 0.03 < 0.05)
+                        thrpt:  [+0.6365% +4.8188% +9.2271%]
+                        Change within noise threshold.
+    find_bullet_items  full=       0  standalone=       0
+Benchmarking standalone/plain/find_bullet_items
+Benchmarking standalone/plain/find_bullet_items: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_bullet_items: Collecting 20 samples in estimated 10.000 s (248k iterations)
+Benchmarking standalone/plain/find_bullet_items: Analyzing
+standalone/plain/find_bullet_items
+                        time:   [40.744 µs 40.895 µs 41.021 µs]
+                        thrpt:  [66.699 GiB/s 66.903 GiB/s 67.153 GiB/s]
+                 change:
+                        time:   [−5.8744% −4.6995% −3.3978%] (p = 0.00 < 0.05)
+                        thrpt:  [+3.5173% +4.9313% +6.2410%]
+                        Performance has improved.
+    find_ordered_items full=       0  standalone=       0
+Benchmarking standalone/plain/find_ordered_items
+Benchmarking standalone/plain/find_ordered_items: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_ordered_items: Collecting 20 samples in estimated 10.053 s (39k iterations)
+Benchmarking standalone/plain/find_ordered_items: Analyzing
+standalone/plain/find_ordered_items
+                        time:   [253.87 µs 254.07 µs 254.30 µs]
+                        thrpt:  [10.759 GiB/s 10.769 GiB/s 10.777 GiB/s]
+                 change:
+                        time:   [−6.5159% −6.4394% −6.3633%] (p = 0.00 < 0.05)
+                        thrpt:  [+6.7957% +6.8826% +6.9701%]
+                        Performance has improved.
+│  context regions: 0
+Benchmarking standalone/plain/context
+Benchmarking standalone/plain/context: Warming up for 3.0000 s
+Benchmarking standalone/plain/context: Collecting 20 samples in estimated 10.006 s (251k iterations)
+Benchmarking standalone/plain/context: Analyzing
+standalone/plain/context
+                        time:   [40.819 µs 41.002 µs 41.191 µs]
+                        thrpt:  [66.423 GiB/s 66.729 GiB/s 67.029 GiB/s]
+                 change:
+                        time:   [+0.0644% +0.5981% +1.1522%] (p = 0.04 < 0.05)
+                        thrpt:  [−1.1391% −0.5945% −0.0643%]
+                        Change within noise threshold.
+│  full-vs-context-aware counts:
+    find_context_italics full=       0  context-aware=       0
+Benchmarking standalone/plain/find_context_italics
+Benchmarking standalone/plain/find_context_italics: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_italics: Collecting 20 samples in estimated 10.003 s (308k iterations)
+Benchmarking standalone/plain/find_context_italics: Analyzing
+standalone/plain/find_context_italics
+                        time:   [32.932 µs 32.981 µs 33.039 µs]
+                        thrpt:  [82.812 GiB/s 82.957 GiB/s 83.081 GiB/s]
+                 change:
+                        time:   [+4.9396% +6.8450% +8.9460%] (p = 0.00 < 0.05)
+                        thrpt:  [−8.2114% −6.4065% −4.7071%]
+                        Performance has regressed.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) low mild
+    find_context_bolds full=       0  context-aware=       0
+Benchmarking standalone/plain/find_context_bolds
+Benchmarking standalone/plain/find_context_bolds: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_bolds: Collecting 20 samples in estimated 10.005 s (335k iterations)
+Benchmarking standalone/plain/find_context_bolds: Analyzing
+standalone/plain/find_context_bolds
+                        time:   [29.907 µs 30.586 µs 31.102 µs]
+                        thrpt:  [87.969 GiB/s 89.454 GiB/s 91.486 GiB/s]
+                 change:
+                        time:   [+2.7505% +4.6186% +6.6560%] (p = 0.00 < 0.05)
+                        thrpt:  [−6.2407% −4.4147% −2.6769%]
+                        Performance has regressed.
+    find_context_bold_italics full=       0  context-aware=       0
+Benchmarking standalone/plain/find_context_bold_italics
+Benchmarking standalone/plain/find_context_bold_italics: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_bold_italics: Collecting 20 samples in estimated 10.005 s (338k iterations)
+Benchmarking standalone/plain/find_context_bold_italics: Analyzing
+standalone/plain/find_context_bold_italics
+                        time:   [29.761 µs 30.507 µs 31.264 µs]
+                        thrpt:  [87.514 GiB/s 89.686 GiB/s 91.934 GiB/s]
+                 change:
+                        time:   [−5.7341% −4.4211% −3.1869%] (p = 0.00 < 0.05)
+                        thrpt:  [+3.2918% +4.6256% +6.0829%]
+                        Performance has improved.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) low mild
+    find_context_headings full=       0  context-aware=       0
+Benchmarking standalone/plain/find_context_headings
+Benchmarking standalone/plain/find_context_headings: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_headings: Collecting 20 samples in estimated 10.000 s (350k iterations)
+Benchmarking standalone/plain/find_context_headings: Analyzing
+standalone/plain/find_context_headings
+                        time:   [33.995 µs 35.182 µs 35.947 µs]
+                        thrpt:  [76.113 GiB/s 77.768 GiB/s 80.484 GiB/s]
+                 change:
+                        time:   [−2.3933% +1.7924% +5.9614%] (p = 0.43 > 0.05)
+                        thrpt:  [−5.6260% −1.7609% +2.4520%]
+                        No change in performance detected.
+    find_context_thematic_breaks full=       0  context-aware=       0
+Benchmarking standalone/plain/find_context_thematic_breaks
+Benchmarking standalone/plain/find_context_thematic_breaks: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_thematic_breaks: Collecting 20 samples in estimated 10.000 s (231k iterations)
+Benchmarking standalone/plain/find_context_thematic_breaks: Analyzing
+standalone/plain/find_context_thematic_breaks
+                        time:   [43.891 µs 44.112 µs 44.298 µs]
+                        thrpt:  [61.765 GiB/s 62.026 GiB/s 62.337 GiB/s]
+                 change:
+                        time:   [−1.2745% +1.2772% +4.2091%] (p = 0.38 > 0.05)
+                        thrpt:  [−4.0391% −1.2611% +1.2909%]
+                        No change in performance detected.
+    find_context_blockquotes full=       0  context-aware=       0
+Benchmarking standalone/plain/find_context_blockquotes
+Benchmarking standalone/plain/find_context_blockquotes: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_blockquotes: Collecting 20 samples in estimated 10.004 s (321k iterations)
+Benchmarking standalone/plain/find_context_blockquotes: Analyzing
+standalone/plain/find_context_blockquotes
+                        time:   [32.447 µs 32.558 µs 32.665 µs]
+                        thrpt:  [83.759 GiB/s 84.037 GiB/s 84.324 GiB/s]
+                 change:
+                        time:   [+3.7286% +5.5645% +7.1101%] (p = 0.00 < 0.05)
+                        thrpt:  [−6.6381% −5.2712% −3.5946%]
+                        Performance has regressed.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+    find_context_bullet_items full=       0  context-aware=       0
+Benchmarking standalone/plain/find_context_bullet_items
+Benchmarking standalone/plain/find_context_bullet_items: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_bullet_items: Collecting 20 samples in estimated 10.008 s (247k iterations)
+Benchmarking standalone/plain/find_context_bullet_items: Analyzing
+standalone/plain/find_context_bullet_items
+                        time:   [39.479 µs 40.188 µs 41.097 µs]
+                        thrpt:  [66.575 GiB/s 68.081 GiB/s 69.304 GiB/s]
+                 change:
+                        time:   [−3.8230% −1.7515% +0.5194%] (p = 0.14 > 0.05)
+                        thrpt:  [−0.5168% +1.7828% +3.9749%]
+                        No change in performance detected.
+Found 4 outliers among 20 measurements (20.00%)
+  4 (20.00%) high severe
+    find_context_ordered_items full=       0  context-aware=       0
+Benchmarking standalone/plain/find_context_ordered_items
+Benchmarking standalone/plain/find_context_ordered_items: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_ordered_items: Collecting 20 samples in estimated 10.009 s (39k iterations)
+Benchmarking standalone/plain/find_context_ordered_items: Analyzing
+standalone/plain/find_context_ordered_items
+                        time:   [254.13 µs 254.30 µs 254.57 µs]
+                        thrpt:  [10.748 GiB/s 10.759 GiB/s 10.766 GiB/s]
+                 change:
+                        time:   [−8.6103% −7.8009% −7.2081%] (p = 0.00 < 0.05)
+                        thrpt:  [+7.7680% +8.4609% +9.4215%]
+                        Performance has improved.
+Benchmarking standalone/plain/find_context_italics_cold
+Benchmarking standalone/plain/find_context_italics_cold: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_italics_cold: Collecting 20 samples in estimated 10.005 s (142k iterations)
+Benchmarking standalone/plain/find_context_italics_cold: Analyzing
+standalone/plain/find_context_italics_cold
+                        time:   [70.817 µs 70.964 µs 71.102 µs]
+                        thrpt:  [38.480 GiB/s 38.555 GiB/s 38.635 GiB/s]
+                 change:
+                        time:   [−4.4252% −3.0551% −1.5724%] (p = 0.00 < 0.05)
+                        thrpt:  [+1.5976% +3.1514% +4.6301%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+Benchmarking standalone/plain/find_context_bolds_cold
+Benchmarking standalone/plain/find_context_bolds_cold: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_bolds_cold: Collecting 20 samples in estimated 10.001 s (142k iterations)
+Benchmarking standalone/plain/find_context_bolds_cold: Analyzing
+standalone/plain/find_context_bolds_cold
+                        time:   [70.637 µs 72.680 µs 74.285 µs]
+                        thrpt:  [36.832 GiB/s 37.645 GiB/s 38.734 GiB/s]
+                 change:
+                        time:   [−10.656% −8.8166% −6.7053%] (p = 0.00 < 0.05)
+                        thrpt:  [+7.1872% +9.6691% +11.927%]
+                        Performance has improved.
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high mild
+Benchmarking standalone/plain/find_context_bold_italics_cold
+Benchmarking standalone/plain/find_context_bold_italics_cold: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_bold_italics_cold: Collecting 20 samples in estimated 10.015 s (138k iterations)
+Benchmarking standalone/plain/find_context_bold_italics_cold: Analyzing
+standalone/plain/find_context_bold_italics_cold
+                        time:   [69.569 µs 72.379 µs 75.347 µs]
+                        thrpt:  [36.313 GiB/s 37.801 GiB/s 39.328 GiB/s]
+                 change:
+                        time:   [+0.5306% +2.8400% +5.3381%] (p = 0.02 < 0.05)
+                        thrpt:  [−5.0676% −2.7616% −0.5278%]
+                        Change within noise threshold.
+Benchmarking standalone/plain/find_context_headings_cold
+Benchmarking standalone/plain/find_context_headings_cold: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_headings_cold: Collecting 20 samples in estimated 10.010 s (146k iterations)
+Benchmarking standalone/plain/find_context_headings_cold: Analyzing
+standalone/plain/find_context_headings_cold
+                        time:   [72.168 µs 73.586 µs 74.617 µs]
+                        thrpt:  [36.668 GiB/s 37.182 GiB/s 37.912 GiB/s]
+                 change:
+                        time:   [−5.6981% −4.1878% −2.5296%] (p = 0.00 < 0.05)
+                        thrpt:  [+2.5953% +4.3709% +6.0424%]
+                        Performance has improved.
+Benchmarking standalone/plain/find_context_thematic_breaks_cold
+Benchmarking standalone/plain/find_context_thematic_breaks_cold: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_thematic_breaks_cold: Collecting 20 samples in estimated 10.001 s (116k iterations)
+Benchmarking standalone/plain/find_context_thematic_breaks_cold: Analyzing
+standalone/plain/find_context_thematic_breaks_cold
+                        time:   [81.719 µs 83.899 µs 85.977 µs]
+                        thrpt:  [31.823 GiB/s 32.611 GiB/s 33.481 GiB/s]
+                 change:
+                        time:   [+2.9209% +5.5057% +8.0685%] (p = 0.00 < 0.05)
+                        thrpt:  [−7.4661% −5.2184% −2.8380%]
+                        Performance has regressed.
+Benchmarking standalone/plain/find_context_blockquotes_cold
+Benchmarking standalone/plain/find_context_blockquotes_cold: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_blockquotes_cold: Collecting 20 samples in estimated 10.000 s (144k iterations)
+Benchmarking standalone/plain/find_context_blockquotes_cold: Analyzing
+standalone/plain/find_context_blockquotes_cold
+                        time:   [72.618 µs 73.745 µs 74.810 µs]
+                        thrpt:  [36.573 GiB/s 37.102 GiB/s 37.677 GiB/s]
+                 change:
+                        time:   [−2.8672% −1.7621% −0.7114%] (p = 0.00 < 0.05)
+                        thrpt:  [+0.7165% +1.7937% +2.9518%]
+                        Change within noise threshold.
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) low severe
+  2 (10.00%) low mild
+Benchmarking standalone/plain/find_context_bullet_items_cold
+Benchmarking standalone/plain/find_context_bullet_items_cold: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_bullet_items_cold: Collecting 20 samples in estimated 10.012 s (123k iterations)
+Benchmarking standalone/plain/find_context_bullet_items_cold: Analyzing
+standalone/plain/find_context_bullet_items_cold
+                        time:   [81.649 µs 83.745 µs 85.370 µs]
+                        thrpt:  [32.049 GiB/s 32.671 GiB/s 33.510 GiB/s]
+                 change:
+                        time:   [+0.9345% +2.4627% +4.3268%] (p = 0.00 < 0.05)
+                        thrpt:  [−4.1474% −2.4035% −0.9258%]
+                        Change within noise threshold.
+Benchmarking standalone/plain/find_context_ordered_items_cold
+Benchmarking standalone/plain/find_context_ordered_items_cold: Warming up for 3.0000 s
+Benchmarking standalone/plain/find_context_ordered_items_cold: Collecting 20 samples in estimated 10.050 s (34k iterations)
+Benchmarking standalone/plain/find_context_ordered_items_cold: Analyzing
+standalone/plain/find_context_ordered_items_cold
+                        time:   [292.17 µs 292.64 µs 293.14 µs]
+                        thrpt:  [9.3335 GiB/s 9.3494 GiB/s 9.3644 GiB/s]
+                 change:
+                        time:   [−12.571% −12.446% −12.328%] (p = 0.00 < 0.05)
+                        thrpt:  [+14.061% +14.215% +14.378%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+
+┌─ corpus: hot
+│  size:          0.79 MiB  (830600 bytes)
+│  elements:     70000     (86.3 per KiB)
+│  span mem:      0.53 MiB  (~67.4% of input, 8 B/span lower bound)
+│
+│          headings:      5000 √    thematic_breaks:         0 √         paragraphs:      5000 √
+│       blockquotes:         0 √       fenced_codes:         0 √       bullet_items:         0 √
+│     ordered_items:         0 √              bolds:      5000 √            italics:      5000 √
+│      bold_italics:         0 √              codes:      5000 √              links:      5000 √
+│         autolinks:      5000 √        hard_breaks:         0 √              texts:     35000 √
+└─
+│  full-vs-standalone counts:
+    find_codes         full=    5000  standalone=    5000
+Benchmarking standalone/hot/find_codes
+Benchmarking standalone/hot/find_codes: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_codes: Collecting 20 samples in estimated 10.010 s (137k iterations)
+Benchmarking standalone/hot/find_codes: Analyzing
+standalone/hot/find_codes
+                        time:   [73.188 µs 73.252 µs 73.323 µs]
+                        thrpt:  [10.550 GiB/s 10.560 GiB/s 10.569 GiB/s]
+                 change:
+                        time:   [−21.185% −20.888% −20.549%] (p = 0.00 < 0.05)
+                        thrpt:  [+25.864% +26.404% +26.880%]
+                        Performance has improved.
+    find_italics       full=    5000  standalone=    5000
+Benchmarking standalone/hot/find_italics
+Benchmarking standalone/hot/find_italics: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_italics: Collecting 20 samples in estimated 10.005 s (76k iterations)
+Benchmarking standalone/hot/find_italics: Analyzing
+standalone/hot/find_italics
+                        time:   [131.84 µs 132.16 µs 132.59 µs]
+                        thrpt:  [5.8340 GiB/s 5.8531 GiB/s 5.8672 GiB/s]
+                 change:
+                        time:   [−12.508% −12.292% −12.073%] (p = 0.00 < 0.05)
+                        thrpt:  [+13.730% +14.014% +14.297%]
+                        Performance has improved.
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) low severe
+    find_bolds         full=    5000  standalone=    5000
+Benchmarking standalone/hot/find_bolds
+Benchmarking standalone/hot/find_bolds: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_bolds: Collecting 20 samples in estimated 10.006 s (75k iterations)
+Benchmarking standalone/hot/find_bolds: Analyzing
+standalone/hot/find_bolds
+                        time:   [133.14 µs 133.42 µs 133.80 µs]
+                        thrpt:  [5.7815 GiB/s 5.7979 GiB/s 5.8099 GiB/s]
+                 change:
+                        time:   [−15.071% −14.849% −14.587%] (p = 0.00 < 0.05)
+                        thrpt:  [+17.079% +17.438% +17.746%]
+                        Performance has improved.
+Found 4 outliers among 20 measurements (20.00%)
+  4 (20.00%) low severe
+    find_bold_italics  full=       0  standalone=       0
+Benchmarking standalone/hot/find_bold_italics
+Benchmarking standalone/hot/find_bold_italics: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_bold_italics: Collecting 20 samples in estimated 10.015 s (82k iterations)
+Benchmarking standalone/hot/find_bold_italics: Analyzing
+standalone/hot/find_bold_italics
+                        time:   [123.51 µs 123.55 µs 123.59 µs]
+                        thrpt:  [6.2590 GiB/s 6.2610 GiB/s 6.2634 GiB/s]
+                 change:
+                        time:   [−5.8102% −5.7262% −5.6330%] (p = 0.00 < 0.05)
+                        thrpt:  [+5.9693% +6.0740% +6.1686%]
+                        Performance has improved.
+    find_autolinks     full=    5000  standalone=    5000
+Benchmarking standalone/hot/find_autolinks
+Benchmarking standalone/hot/find_autolinks: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_autolinks: Collecting 20 samples in estimated 10.005 s (138k iterations)
+Benchmarking standalone/hot/find_autolinks: Analyzing
+standalone/hot/find_autolinks
+                        time:   [72.536 µs 72.678 µs 72.820 µs]
+                        thrpt:  [10.623 GiB/s 10.644 GiB/s 10.665 GiB/s]
+                 change:
+                        time:   [−20.530% −20.202% −19.923%] (p = 0.00 < 0.05)
+                        thrpt:  [+24.880% +25.317% +25.834%]
+                        Performance has improved.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+    find_links         full=    5000  standalone=    5000
+Benchmarking standalone/hot/find_links
+Benchmarking standalone/hot/find_links: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_links: Collecting 20 samples in estimated 10.034 s (61k iterations)
+Benchmarking standalone/hot/find_links: Analyzing
+standalone/hot/find_links
+                        time:   [165.16 µs 167.15 µs 168.61 µs]
+                        thrpt:  [4.5879 GiB/s 4.6279 GiB/s 4.6836 GiB/s]
+                 change:
+                        time:   [−19.188% −18.528% −17.781%] (p = 0.00 < 0.05)
+                        thrpt:  [+21.627% +22.742% +23.743%]
+                        Performance has improved.
+Found 4 outliers among 20 measurements (20.00%)
+  4 (20.00%) high severe
+    find_headings      full=    5000  standalone=    5000
+Benchmarking standalone/hot/find_headings
+Benchmarking standalone/hot/find_headings: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_headings: Collecting 20 samples in estimated 10.011 s (132k iterations)
+Benchmarking standalone/hot/find_headings: Analyzing
+standalone/hot/find_headings
+                        time:   [76.112 µs 76.237 µs 76.338 µs]
+                        thrpt:  [10.133 GiB/s 10.147 GiB/s 10.163 GiB/s]
+                 change:
+                        time:   [−16.498% −16.182% −15.904%] (p = 0.00 < 0.05)
+                        thrpt:  [+18.912% +19.306% +19.757%]
+                        Performance has improved.
+    find_thematic_breaks full=       0  standalone=       0
+Benchmarking standalone/hot/find_thematic_breaks
+Benchmarking standalone/hot/find_thematic_breaks: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_thematic_breaks: Collecting 20 samples in estimated 10.008 s (137k iterations)
+Benchmarking standalone/hot/find_thematic_breaks: Analyzing
+standalone/hot/find_thematic_breaks
+                        time:   [72.646 µs 72.719 µs 72.798 µs]
+                        thrpt:  [10.626 GiB/s 10.638 GiB/s 10.648 GiB/s]
+                 change:
+                        time:   [−6.1123% −6.0010% −5.8810%] (p = 0.00 < 0.05)
+                        thrpt:  [+6.2485% +6.3841% +6.5103%]
+                        Performance has improved.
+Found 5 outliers among 20 measurements (25.00%)
+  2 (10.00%) low mild
+  2 (10.00%) high mild
+  1 (5.00%) high severe
+    find_fenced_codes  full=       0  standalone=       0
+Benchmarking standalone/hot/find_fenced_codes
+Benchmarking standalone/hot/find_fenced_codes: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_fenced_codes: Collecting 20 samples in estimated 10.003 s (164k iterations)
+Benchmarking standalone/hot/find_fenced_codes: Analyzing
+standalone/hot/find_fenced_codes
+                        time:   [62.417 µs 62.681 µs 62.832 µs]
+                        thrpt:  [12.311 GiB/s 12.341 GiB/s 12.393 GiB/s]
+                 change:
+                        time:   [−5.3793% −4.8477% −4.3860%] (p = 0.00 < 0.05)
+                        thrpt:  [+4.5872% +5.0946% +5.6851%]
+                        Performance has improved.
+    find_blockquotes   full=       0  standalone=       0
+Benchmarking standalone/hot/find_blockquotes
+Benchmarking standalone/hot/find_blockquotes: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_blockquotes: Collecting 20 samples in estimated 10.002 s (273k iterations)
+Benchmarking standalone/hot/find_blockquotes: Analyzing
+standalone/hot/find_blockquotes
+                        time:   [36.583 µs 36.617 µs 36.659 µs]
+                        thrpt:  [21.101 GiB/s 21.126 GiB/s 21.145 GiB/s]
+                 change:
+                        time:   [−11.460% −10.847% −10.299%] (p = 0.00 < 0.05)
+                        thrpt:  [+11.482% +12.167% +12.944%]
+                        Performance has improved.
+    find_bullet_items  full=       0  standalone=       0
+Benchmarking standalone/hot/find_bullet_items
+Benchmarking standalone/hot/find_bullet_items: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_bullet_items: Collecting 20 samples in estimated 10.006 s (145k iterations)
+Benchmarking standalone/hot/find_bullet_items: Analyzing
+standalone/hot/find_bullet_items
+                        time:   [68.800 µs 68.859 µs 68.914 µs]
+                        thrpt:  [11.225 GiB/s 11.234 GiB/s 11.244 GiB/s]
+                 change:
+                        time:   [−10.215% −10.135% −10.046%] (p = 0.00 < 0.05)
+                        thrpt:  [+11.168% +11.279% +11.377%]
+                        Performance has improved.
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) low mild
+  1 (5.00%) high mild
+    find_ordered_items full=       0  standalone=       0
+Benchmarking standalone/hot/find_ordered_items
+Benchmarking standalone/hot/find_ordered_items: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_ordered_items: Collecting 20 samples in estimated 10.007 s (105k iterations)
+Benchmarking standalone/hot/find_ordered_items: Analyzing
+standalone/hot/find_ordered_items
+                        time:   [95.246 µs 95.290 µs 95.330 µs]
+                        thrpt:  [8.1145 GiB/s 8.1179 GiB/s 8.1216 GiB/s]
+                 change:
+                        time:   [−7.6598% −7.5281% −7.4163%] (p = 0.00 < 0.05)
+                        thrpt:  [+8.0104% +8.1410% +8.2952%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+│  context regions: 15000
+Benchmarking standalone/hot/context
+Benchmarking standalone/hot/context: Warming up for 3.0000 s
+Benchmarking standalone/hot/context: Collecting 20 samples in estimated 10.052 s (28k iterations)
+Benchmarking standalone/hot/context: Analyzing
+standalone/hot/context  time:   [354.25 µs 354.62 µs 355.06 µs]
+                        thrpt:  [2.1787 GiB/s 2.1814 GiB/s 2.1836 GiB/s]
+                 change:
+                        time:   [−15.484% −15.407% −15.342%] (p = 0.00 < 0.05)
+                        thrpt:  [+18.122% +18.213% +18.321%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+│  full-vs-context-aware counts:
+    find_context_italics full=    5000  context-aware=    5000
+Benchmarking standalone/hot/find_context_italics
+Benchmarking standalone/hot/find_context_italics: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_italics: Collecting 20 samples in estimated 10.006 s (67k iterations)
+Benchmarking standalone/hot/find_context_italics: Analyzing
+standalone/hot/find_context_italics
+                        time:   [147.98 µs 148.05 µs 148.16 µs]
+                        thrpt:  [5.2209 GiB/s 5.2248 GiB/s 5.2273 GiB/s]
+                 change:
+                        time:   [−19.262% −19.168% −19.091%] (p = 0.00 < 0.05)
+                        thrpt:  [+23.595% +23.714% +23.858%]
+                        Performance has improved.
+    find_context_bolds full=    5000  context-aware=    5000
+Benchmarking standalone/hot/find_context_bolds
+Benchmarking standalone/hot/find_context_bolds: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_bolds: Collecting 20 samples in estimated 10.007 s (64k iterations)
+Benchmarking standalone/hot/find_context_bolds: Analyzing
+standalone/hot/find_context_bolds
+                        time:   [154.51 µs 154.60 µs 154.73 µs]
+                        thrpt:  [4.9994 GiB/s 5.0037 GiB/s 5.0066 GiB/s]
+                 change:
+                        time:   [−16.642% −16.581% −16.516%] (p = 0.00 < 0.05)
+                        thrpt:  [+19.783% +19.876% +19.964%]
+                        Performance has improved.
+    find_context_bold_italics full=       0  context-aware=       0
+Benchmarking standalone/hot/find_context_bold_italics
+Benchmarking standalone/hot/find_context_bold_italics: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_bold_italics: Collecting 20 samples in estimated 10.018 s (76k iterations)
+Benchmarking standalone/hot/find_context_bold_italics: Analyzing
+standalone/hot/find_context_bold_italics
+                        time:   [130.96 µs 131.21 µs 131.42 µs]
+                        thrpt:  [5.8863 GiB/s 5.8954 GiB/s 5.9067 GiB/s]
+                 change:
+                        time:   [−14.477% −14.388% −14.289%] (p = 0.00 < 0.05)
+                        thrpt:  [+16.671% +16.806% +16.927%]
+                        Performance has improved.
+    find_context_headings full=    5000  context-aware=    5000
+Benchmarking standalone/hot/find_context_headings
+Benchmarking standalone/hot/find_context_headings: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_headings: Collecting 20 samples in estimated 10.019 s (105k iterations)
+Benchmarking standalone/hot/find_context_headings: Analyzing
+standalone/hot/find_context_headings
+                        time:   [95.349 µs 95.412 µs 95.501 µs]
+                        thrpt:  [8.1000 GiB/s 8.1075 GiB/s 8.1129 GiB/s]
+                 change:
+                        time:   [−14.570% −14.242% −13.880%] (p = 0.00 < 0.05)
+                        thrpt:  [+16.117% +16.607% +17.055%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+    find_context_thematic_breaks full=       0  context-aware=       0
+Benchmarking standalone/hot/find_context_thematic_breaks
+Benchmarking standalone/hot/find_context_thematic_breaks: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_thematic_breaks: Collecting 20 samples in estimated 10.003 s (137k iterations)
+Benchmarking standalone/hot/find_context_thematic_breaks: Analyzing
+standalone/hot/find_context_thematic_breaks
+                        time:   [72.820 µs 72.919 µs 73.036 µs]
+                        thrpt:  [10.592 GiB/s 10.608 GiB/s 10.623 GiB/s]
+                 change:
+                        time:   [−6.1502% −6.0432% −5.9342%] (p = 0.00 < 0.05)
+                        thrpt:  [+6.3085% +6.4319% +6.5532%]
+                        Performance has improved.
+    find_context_blockquotes full=       0  context-aware=       0
+Benchmarking standalone/hot/find_context_blockquotes
+Benchmarking standalone/hot/find_context_blockquotes: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_blockquotes: Collecting 20 samples in estimated 10.001 s (276k iterations)
+Benchmarking standalone/hot/find_context_blockquotes: Analyzing
+standalone/hot/find_context_blockquotes
+                        time:   [36.458 µs 36.550 µs 36.609 µs]
+                        thrpt:  [21.130 GiB/s 21.164 GiB/s 21.218 GiB/s]
+                 change:
+                        time:   [−12.440% −12.169% −11.904%] (p = 0.00 < 0.05)
+                        thrpt:  [+13.513% +13.855% +14.207%]
+                        Performance has improved.
+    find_context_bullet_items full=       0  context-aware=       0
+Benchmarking standalone/hot/find_context_bullet_items
+Benchmarking standalone/hot/find_context_bullet_items: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_bullet_items: Collecting 20 samples in estimated 10.014 s (146k iterations)
+Benchmarking standalone/hot/find_context_bullet_items: Analyzing
+standalone/hot/find_context_bullet_items
+                        time:   [68.668 µs 68.714 µs 68.761 µs]
+                        thrpt:  [11.250 GiB/s 11.258 GiB/s 11.265 GiB/s]
+                 change:
+                        time:   [−10.361% −10.265% −10.170%] (p = 0.00 < 0.05)
+                        thrpt:  [+11.321% +11.439% +11.559%]
+                        Performance has improved.
+Found 3 outliers among 20 measurements (15.00%)
+  2 (10.00%) high mild
+  1 (5.00%) high severe
+    find_context_ordered_items full=       0  context-aware=       0
+Benchmarking standalone/hot/find_context_ordered_items
+Benchmarking standalone/hot/find_context_ordered_items: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_ordered_items: Collecting 20 samples in estimated 10.002 s (105k iterations)
+Benchmarking standalone/hot/find_context_ordered_items: Analyzing
+standalone/hot/find_context_ordered_items
+                        time:   [95.269 µs 95.348 µs 95.476 µs]
+                        thrpt:  [8.1021 GiB/s 8.1130 GiB/s 8.1197 GiB/s]
+                 change:
+                        time:   [−7.0362% −6.8511% −6.6354%] (p = 0.00 < 0.05)
+                        thrpt:  [+7.1070% +7.3550% +7.5687%]
+                        Performance has improved.
+Benchmarking standalone/hot/find_context_italics_cold
+Benchmarking standalone/hot/find_context_italics_cold: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_italics_cold: Collecting 20 samples in estimated 10.021 s (20k iterations)
+Benchmarking standalone/hot/find_context_italics_cold: Analyzing
+standalone/hot/find_context_italics_cold
+                        time:   [498.27 µs 498.54 µs 498.90 µs]
+                        thrpt:  [1.5505 GiB/s 1.5516 GiB/s 1.5525 GiB/s]
+                 change:
+                        time:   [−16.814% −16.495% −16.160%] (p = 0.00 < 0.05)
+                        thrpt:  [+19.275% +19.753% +20.212%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking standalone/hot/find_context_bolds_cold
+Benchmarking standalone/hot/find_context_bolds_cold: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_bolds_cold: Collecting 20 samples in estimated 10.079 s (20k iterations)
+Benchmarking standalone/hot/find_context_bolds_cold: Analyzing
+standalone/hot/find_context_bolds_cold
+                        time:   [504.59 µs 504.80 µs 505.05 µs]
+                        thrpt:  [1.5316 GiB/s 1.5324 GiB/s 1.5331 GiB/s]
+                 change:
+                        time:   [−15.017% −14.979% −14.943%] (p = 0.00 < 0.05)
+                        thrpt:  [+17.568% +17.618% +17.670%]
+                        Performance has improved.
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) low severe
+  1 (5.00%) high mild
+Benchmarking standalone/hot/find_context_bold_italics_cold
+Benchmarking standalone/hot/find_context_bold_italics_cold: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_bold_italics_cold: Collecting 20 samples in estimated 10.016 s (21k iterations)
+Benchmarking standalone/hot/find_context_bold_italics_cold: Analyzing
+standalone/hot/find_context_bold_italics_cold
+                        time:   [485.90 µs 486.11 µs 486.33 µs]
+                        thrpt:  [1.5906 GiB/s 1.5913 GiB/s 1.5920 GiB/s]
+                 change:
+                        time:   [−14.094% −13.862% −13.670%] (p = 0.00 < 0.05)
+                        thrpt:  [+15.835% +16.093% +16.406%]
+                        Performance has improved.
+Benchmarking standalone/hot/find_context_headings_cold
+Benchmarking standalone/hot/find_context_headings_cold: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_headings_cold: Collecting 20 samples in estimated 10.053 s (22k iterations)
+Benchmarking standalone/hot/find_context_headings_cold: Analyzing
+standalone/hot/find_context_headings_cold
+                        time:   [450.81 µs 451.51 µs 452.30 µs]
+                        thrpt:  [1.7103 GiB/s 1.7133 GiB/s 1.7159 GiB/s]
+                 change:
+                        time:   [−14.074% −13.976% −13.889%] (p = 0.00 < 0.05)
+                        thrpt:  [+16.129% +16.247% +16.379%]
+                        Performance has improved.
+Benchmarking standalone/hot/find_context_thematic_breaks_cold
+Benchmarking standalone/hot/find_context_thematic_breaks_cold: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_thematic_breaks_cold: Collecting 20 samples in estimated 10.072 s (24k iterations)
+Benchmarking standalone/hot/find_context_thematic_breaks_cold: Analyzing
+standalone/hot/find_context_thematic_breaks_cold
+                        time:   [424.76 µs 425.33 µs 425.83 µs]
+                        thrpt:  [1.8166 GiB/s 1.8187 GiB/s 1.8212 GiB/s]
+                 change:
+                        time:   [−14.445% −14.303% −14.134%] (p = 0.00 < 0.05)
+                        thrpt:  [+16.461% +16.690% +16.884%]
+                        Performance has improved.
+Benchmarking standalone/hot/find_context_blockquotes_cold
+Benchmarking standalone/hot/find_context_blockquotes_cold: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_blockquotes_cold: Collecting 20 samples in estimated 10.004 s (26k iterations)
+Benchmarking standalone/hot/find_context_blockquotes_cold: Analyzing
+standalone/hot/find_context_blockquotes_cold
+                        time:   [388.81 µs 389.03 µs 389.28 µs]
+                        thrpt:  [1.9871 GiB/s 1.9884 GiB/s 1.9895 GiB/s]
+                 change:
+                        time:   [−15.385% −15.327% −15.271%] (p = 0.00 < 0.05)
+                        thrpt:  [+18.023% +18.101% +18.183%]
+                        Performance has improved.
+Benchmarking standalone/hot/find_context_bullet_items_cold
+Benchmarking standalone/hot/find_context_bullet_items_cold: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_bullet_items_cold: Collecting 20 samples in estimated 10.063 s (24k iterations)
+Benchmarking standalone/hot/find_context_bullet_items_cold: Analyzing
+standalone/hot/find_context_bullet_items_cold
+                        time:   [421.23 µs 421.31 µs 421.39 µs]
+                        thrpt:  [1.8357 GiB/s 1.8361 GiB/s 1.8364 GiB/s]
+                 change:
+                        time:   [−13.720% −13.684% −13.645%] (p = 0.00 < 0.05)
+                        thrpt:  [+15.802% +15.853% +15.902%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking standalone/hot/find_context_ordered_items_cold
+Benchmarking standalone/hot/find_context_ordered_items_cold: Warming up for 3.0000 s
+Benchmarking standalone/hot/find_context_ordered_items_cold: Collecting 20 samples in estimated 10.073 s (22k iterations)
+Benchmarking standalone/hot/find_context_ordered_items_cold: Analyzing
+standalone/hot/find_context_ordered_items_cold
+                        time:   [445.98 µs 446.07 µs 446.18 µs]
+                        thrpt:  [1.7337 GiB/s 1.7342 GiB/s 1.7345 GiB/s]
+                 change:
+                        time:   [−13.427% −13.341% −13.260%] (p = 0.00 < 0.05)
+                        thrpt:  [+15.288% +15.395% +15.510%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+
+
+┌─ corpus: heavy
+│  size:          1.50 MiB  (1575020 bytes)
+│  elements:    144000     (93.6 per KiB)
+│  span mem:      1.10 MiB  (~73.1% of input, 8 B/span lower bound)
+│
+│          headings:      2000 √    thematic_breaks:      2000 √         paragraphs:      4000 √
+│       blockquotes:      4000 √       fenced_codes:      4000 √       bullet_items:      6000 √
+│     ordered_items:      4000 √              bolds:     12000 √            italics:     12000 √
+│      bold_italics:      6000 √              codes:     10000 √              links:      6000 √
+│         autolinks:      4000 √        hard_breaks:         0 √              texts:     68000 √
+└─
+│  full-vs-standalone counts:
+    find_codes         full=   10000  standalone=   10000
+Benchmarking standalone/heavy/find_codes
+Benchmarking standalone/heavy/find_codes: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_codes: Collecting 20 samples in estimated 10.018 s (49k iterations)
+Benchmarking standalone/heavy/find_codes: Analyzing
+standalone/heavy/find_codes
+                        time:   [202.89 µs 203.12 µs 203.37 µs]
+                        thrpt:  [7.2127 GiB/s 7.2218 GiB/s 7.2297 GiB/s]
+                 change:
+                        time:   [−16.433% −16.184% −15.904%] (p = 0.00 < 0.05)
+                        thrpt:  [+18.911% +19.308% +19.664%]
+                        Performance has improved.
+    find_italics       full=   12000  standalone=   12000
+Benchmarking standalone/heavy/find_italics
+Benchmarking standalone/heavy/find_italics: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_italics: Collecting 20 samples in estimated 10.009 s (27k iterations)
+Benchmarking standalone/heavy/find_italics: Analyzing
+standalone/heavy/find_italics
+                        time:   [366.59 µs 366.92 µs 367.31 µs]
+                        thrpt:  [3.9935 GiB/s 3.9977 GiB/s 4.0013 GiB/s]
+                 change:
+                        time:   [−14.212% −14.065% −13.919%] (p = 0.00 < 0.05)
+                        thrpt:  [+16.170% +16.367% +16.567%]
+                        Performance has improved.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) low mild
+    find_bolds         full=   12000  standalone=   12000
+Benchmarking standalone/heavy/find_bolds
+Benchmarking standalone/heavy/find_bolds: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_bolds: Collecting 20 samples in estimated 10.039 s (27k iterations)
+Benchmarking standalone/heavy/find_bolds: Analyzing
+standalone/heavy/find_bolds
+                        time:   [375.04 µs 376.11 µs 377.15 µs]
+                        thrpt:  [3.8893 GiB/s 3.9000 GiB/s 3.9112 GiB/s]
+                 change:
+                        time:   [−15.357% −15.097% −14.811%] (p = 0.00 < 0.05)
+                        thrpt:  [+17.386% +17.781% +18.143%]
+                        Performance has improved.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+    find_bold_italics  full=    6000  standalone=    6000
+Benchmarking standalone/heavy/find_bold_italics
+Benchmarking standalone/heavy/find_bold_italics: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_bold_italics: Collecting 20 samples in estimated 10.009 s (28k iterations)
+Benchmarking standalone/heavy/find_bold_italics: Analyzing
+standalone/heavy/find_bold_italics
+                        time:   [360.88 µs 361.07 µs 361.22 µs]
+                        thrpt:  [4.0608 GiB/s 4.0625 GiB/s 4.0647 GiB/s]
+                 change:
+                        time:   [−11.932% −11.817% −11.681%] (p = 0.00 < 0.05)
+                        thrpt:  [+13.226% +13.401% +13.548%]
+                        Performance has improved.
+    find_autolinks     full=    4000  standalone=    4000
+Benchmarking standalone/heavy/find_autolinks
+Benchmarking standalone/heavy/find_autolinks: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_autolinks: Collecting 20 samples in estimated 10.006 s (151k iterations)
+Benchmarking standalone/heavy/find_autolinks: Analyzing
+standalone/heavy/find_autolinks
+                        time:   [66.040 µs 66.361 µs 66.616 µs]
+                        thrpt:  [22.019 GiB/s 22.104 GiB/s 22.212 GiB/s]
+                 change:
+                        time:   [−17.806% −17.591% −17.385%] (p = 0.00 < 0.05)
+                        thrpt:  [+21.044% +21.346% +21.663%]
+                        Performance has improved.
+Found 4 outliers among 20 measurements (20.00%)
+  2 (10.00%) high mild
+  2 (10.00%) high severe
+    find_links         full=    6000  standalone=    6000
+Benchmarking standalone/heavy/find_links
+Benchmarking standalone/heavy/find_links: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_links: Collecting 20 samples in estimated 10.016 s (48k iterations)
+Benchmarking standalone/heavy/find_links: Analyzing
+standalone/heavy/find_links
+                        time:   [207.22 µs 208.91 µs 210.16 µs]
+                        thrpt:  [6.9797 GiB/s 7.0214 GiB/s 7.0786 GiB/s]
+                 change:
+                        time:   [−17.479% −17.058% −16.626%] (p = 0.00 < 0.05)
+                        thrpt:  [+19.941% +20.566% +21.182%]
+                        Performance has improved.
+Found 4 outliers among 20 measurements (20.00%)
+  4 (20.00%) high severe
+    find_headings      full=    2000  standalone=    2000
+Benchmarking standalone/heavy/find_headings
+Benchmarking standalone/heavy/find_headings: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_headings: Collecting 20 samples in estimated 10.003 s (243k iterations)
+Benchmarking standalone/heavy/find_headings: Analyzing
+standalone/heavy/find_headings
+                        time:   [41.635 µs 41.863 µs 42.032 µs]
+                        thrpt:  [34.898 GiB/s 35.039 GiB/s 35.231 GiB/s]
+                 change:
+                        time:   [−9.6739% −8.8348% −8.0089%] (p = 0.00 < 0.05)
+                        thrpt:  [+8.7062% +9.6910% +10.710%]
+                        Performance has improved.
+Found 5 outliers among 20 measurements (25.00%)
+  2 (10.00%) low severe
+  3 (15.00%) high severe
+    find_thematic_breaks full=    2000  standalone=    2000
+Benchmarking standalone/heavy/find_thematic_breaks
+Benchmarking standalone/heavy/find_thematic_breaks: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_thematic_breaks: Collecting 20 samples in estimated 10.014 s (36k iterations)
+Benchmarking standalone/heavy/find_thematic_breaks: Analyzing
+standalone/heavy/find_thematic_breaks
+                        time:   [275.57 µs 275.66 µs 275.78 µs]
+                        thrpt:  [5.3189 GiB/s 5.3212 GiB/s 5.3229 GiB/s]
+                 change:
+                        time:   [−7.3797% −7.3326% −7.2859%] (p = 0.00 < 0.05)
+                        thrpt:  [+7.8585% +7.9128% +7.9677%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+    find_fenced_codes  full=    4000  standalone=    4000
+Benchmarking standalone/heavy/find_fenced_codes
+Benchmarking standalone/heavy/find_fenced_codes: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_fenced_codes: Collecting 20 samples in estimated 10.008 s (44k iterations)
+Benchmarking standalone/heavy/find_fenced_codes: Analyzing
+standalone/heavy/find_fenced_codes
+                        time:   [226.86 µs 227.06 µs 227.24 µs]
+                        thrpt:  [6.4550 GiB/s 6.4601 GiB/s 6.4660 GiB/s]
+                 change:
+                        time:   [−10.568% −10.461% −10.358%] (p = 0.00 < 0.05)
+                        thrpt:  [+11.555% +11.683% +11.817%]
+                        Performance has improved.
+    find_blockquotes   full=    4000  standalone=    4000
+Benchmarking standalone/heavy/find_blockquotes
+Benchmarking standalone/heavy/find_blockquotes: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_blockquotes: Collecting 20 samples in estimated 10.012 s (93k iterations)
+Benchmarking standalone/heavy/find_blockquotes: Analyzing
+standalone/heavy/find_blockquotes
+                        time:   [107.59 µs 107.71 µs 107.83 µs]
+                        thrpt:  [13.603 GiB/s 13.619 GiB/s 13.634 GiB/s]
+                 change:
+                        time:   [−13.138% −12.948% −12.757%] (p = 0.00 < 0.05)
+                        thrpt:  [+14.623% +14.874% +15.125%]
+                        Performance has improved.
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) low mild
+    find_bullet_items  full=    6000  standalone=    6000
+Benchmarking standalone/heavy/find_bullet_items
+Benchmarking standalone/heavy/find_bullet_items: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_bullet_items: Collecting 20 samples in estimated 10.019 s (43k iterations)
+Benchmarking standalone/heavy/find_bullet_items: Analyzing
+standalone/heavy/find_bullet_items
+                        time:   [230.40 µs 230.54 µs 230.67 µs]
+                        thrpt:  [6.3590 GiB/s 6.3628 GiB/s 6.3664 GiB/s]
+                 change:
+                        time:   [−17.212% −17.152% −17.090%] (p = 0.00 < 0.05)
+                        thrpt:  [+20.613% +20.703% +20.791%]
+                        Performance has improved.
+    find_ordered_items full=    4000  standalone=    4000
+Benchmarking standalone/heavy/find_ordered_items
+Benchmarking standalone/heavy/find_ordered_items: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_ordered_items: Collecting 20 samples in estimated 10.023 s (50k iterations)
+Benchmarking standalone/heavy/find_ordered_items: Analyzing
+standalone/heavy/find_ordered_items
+                        time:   [199.63 µs 199.74 µs 199.84 µs]
+                        thrpt:  [7.3403 GiB/s 7.3437 GiB/s 7.3477 GiB/s]
+                 change:
+                        time:   [−13.909% −13.716% −13.491%] (p = 0.00 < 0.05)
+                        thrpt:  [+15.595% +15.896% +16.156%]
+                        Performance has improved.
+│  context regions: 24000
+Benchmarking standalone/heavy/context
+Benchmarking standalone/heavy/context: Warming up for 3.0000 s
+Benchmarking standalone/heavy/context: Collecting 20 samples in estimated 10.056 s (17k iterations)
+Benchmarking standalone/heavy/context: Analyzing
+standalone/heavy/context
+                        time:   [578.70 µs 578.91 µs 579.19 µs]
+                        thrpt:  [2.5326 GiB/s 2.5338 GiB/s 2.5348 GiB/s]
+                 change:
+                        time:   [−16.790% −16.665% −16.551%] (p = 0.00 < 0.05)
+                        thrpt:  [+19.834% +19.998% +20.178%]
+                        Performance has improved.
+│  full-vs-context-aware counts:
+    find_context_italics full=   12000  context-aware=   12000
+Benchmarking standalone/heavy/find_context_italics
+Benchmarking standalone/heavy/find_context_italics: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_italics: Collecting 20 samples in estimated 10.083 s (24k iterations)
+Benchmarking standalone/heavy/find_context_italics: Analyzing
+standalone/heavy/find_context_italics
+                        time:   [416.91 µs 417.18 µs 417.44 µs]
+                        thrpt:  [3.5139 GiB/s 3.5161 GiB/s 3.5184 GiB/s]
+                 change:
+                        time:   [−18.700% −18.657% −18.612%] (p = 0.00 < 0.05)
+                        thrpt:  [+22.868% +22.936% +23.002%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+    find_context_bolds full=   12000  context-aware=   12000
+Benchmarking standalone/heavy/find_context_bolds
+Benchmarking standalone/heavy/find_context_bolds: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_bolds: Collecting 20 samples in estimated 10.013 s (21k iterations)
+Benchmarking standalone/heavy/find_context_bolds: Analyzing
+standalone/heavy/find_context_bolds
+                        time:   [480.06 µs 480.47 µs 481.01 µs]
+                        thrpt:  [3.0495 GiB/s 3.0530 GiB/s 3.0556 GiB/s]
+                 change:
+                        time:   [−14.921% −14.843% −14.771%] (p = 0.00 < 0.05)
+                        thrpt:  [+17.330% +17.431% +17.537%]
+                        Performance has improved.
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) low severe
+    find_context_bold_italics full=    6000  context-aware=    6000
+Benchmarking standalone/heavy/find_context_bold_italics
+Benchmarking standalone/heavy/find_context_bold_italics: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_bold_italics: Collecting 20 samples in estimated 10.070 s (25k iterations)
+Benchmarking standalone/heavy/find_context_bold_italics: Analyzing
+standalone/heavy/find_context_bold_italics
+                        time:   [395.37 µs 395.64 µs 395.87 µs]
+                        thrpt:  [3.7054 GiB/s 3.7075 GiB/s 3.7101 GiB/s]
+                 change:
+                        time:   [−17.354% −17.281% −17.202%] (p = 0.00 < 0.05)
+                        thrpt:  [+20.776% +20.891% +20.998%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+    find_context_headings full=    2000  context-aware=    2000
+Benchmarking standalone/heavy/find_context_headings
+Benchmarking standalone/heavy/find_context_headings: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_headings: Collecting 20 samples in estimated 10.009 s (182k iterations)
+Benchmarking standalone/heavy/find_context_headings: Analyzing
+standalone/heavy/find_context_headings
+                        time:   [54.693 µs 54.731 µs 54.770 µs]
+                        thrpt:  [26.782 GiB/s 26.801 GiB/s 26.820 GiB/s]
+                 change:
+                        time:   [−7.7973% −7.3669% −6.9859%] (p = 0.00 < 0.05)
+                        thrpt:  [+7.5105% +7.9528% +8.4567%]
+                        Performance has improved.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+    find_context_thematic_breaks full=    2000  context-aware=    2000
+Benchmarking standalone/heavy/find_context_thematic_breaks
+Benchmarking standalone/heavy/find_context_thematic_breaks: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_thematic_breaks: Collecting 20 samples in estimated 10.003 s (32k iterations)
+Benchmarking standalone/heavy/find_context_thematic_breaks: Analyzing
+standalone/heavy/find_context_thematic_breaks
+                        time:   [312.70 µs 312.80 µs 312.92 µs]
+                        thrpt:  [4.6876 GiB/s 4.6894 GiB/s 4.6909 GiB/s]
+                 change:
+                        time:   [−6.8196% −6.7140% −6.6179%] (p = 0.00 < 0.05)
+                        thrpt:  [+7.0868% +7.1973% +7.3187%]
+                        Performance has improved.
+    find_context_blockquotes full=    4000  context-aware=    4000
+Benchmarking standalone/heavy/find_context_blockquotes
+Benchmarking standalone/heavy/find_context_blockquotes: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_blockquotes: Collecting 20 samples in estimated 10.026 s (80k iterations)
+Benchmarking standalone/heavy/find_context_blockquotes: Analyzing
+standalone/heavy/find_context_blockquotes
+                        time:   [124.48 µs 124.57 µs 124.68 µs]
+                        thrpt:  [11.765 GiB/s 11.775 GiB/s 11.784 GiB/s]
+                 change:
+                        time:   [−10.654% −10.442% −10.245%] (p = 0.00 < 0.05)
+                        thrpt:  [+11.414% +11.660% +11.924%]
+                        Performance has improved.
+Found 4 outliers among 20 measurements (20.00%)
+  2 (10.00%) low mild
+  2 (10.00%) high mild
+    find_context_bullet_items full=    6000  context-aware=    6000
+Benchmarking standalone/heavy/find_context_bullet_items
+Benchmarking standalone/heavy/find_context_bullet_items: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_bullet_items: Collecting 20 samples in estimated 10.057 s (37k iterations)
+Benchmarking standalone/heavy/find_context_bullet_items: Analyzing
+standalone/heavy/find_context_bullet_items
+                        time:   [273.37 µs 273.83 µs 274.40 µs]
+                        thrpt:  [5.3456 GiB/s 5.3568 GiB/s 5.3659 GiB/s]
+                 change:
+                        time:   [−14.066% −13.937% −13.815%] (p = 0.00 < 0.05)
+                        thrpt:  [+16.030% +16.194% +16.368%]
+                        Performance has improved.
+Found 4 outliers among 20 measurements (20.00%)
+  4 (20.00%) low mild
+    find_context_ordered_items full=    4000  context-aware=    4000
+Benchmarking standalone/heavy/find_context_ordered_items
+Benchmarking standalone/heavy/find_context_ordered_items: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_ordered_items: Collecting 20 samples in estimated 10.038 s (42k iterations)
+Benchmarking standalone/heavy/find_context_ordered_items: Analyzing
+standalone/heavy/find_context_ordered_items
+                        time:   [241.74 µs 242.08 µs 242.35 µs]
+                        thrpt:  [6.0525 GiB/s 6.0594 GiB/s 6.0678 GiB/s]
+                 change:
+                        time:   [−11.087% −10.983% −10.868%] (p = 0.00 < 0.05)
+                        thrpt:  [+12.193% +12.339% +12.470%]
+                        Performance has improved.
+Benchmarking standalone/heavy/find_context_italics_cold
+Benchmarking standalone/heavy/find_context_italics_cold: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_italics_cold: Collecting 20 samples in estimated 10.138 s (10k iterations)
+Benchmarking standalone/heavy/find_context_italics_cold: Analyzing
+standalone/heavy/find_context_italics_cold
+                        time:   [994.33 µs 995.12 µs 995.72 µs]
+                        thrpt:  [1.4732 GiB/s 1.4740 GiB/s 1.4752 GiB/s]
+                 change:
+                        time:   [−17.021% −16.960% −16.894%] (p = 0.00 < 0.05)
+                        thrpt:  [+20.329% +20.424% +20.513%]
+                        Performance has improved.
+Benchmarking standalone/heavy/find_context_bolds_cold
+Benchmarking standalone/heavy/find_context_bolds_cold: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_bolds_cold: Collecting 20 samples in estimated 10.177 s (9660 iterations)
+Benchmarking standalone/heavy/find_context_bolds_cold: Analyzing
+standalone/heavy/find_context_bolds_cold
+                        time:   [1.0541 ms 1.0545 ms 1.0549 ms]
+                        thrpt:  [1.3905 GiB/s 1.3910 GiB/s 1.3916 GiB/s]
+                 change:
+                        time:   [−17.577% −17.521% −17.471%] (p = 0.00 < 0.05)
+                        thrpt:  [+21.170% +21.243% +21.326%]
+                        Performance has improved.
+Benchmarking standalone/heavy/find_context_bold_italics_cold
+Benchmarking standalone/heavy/find_context_bold_italics_cold: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_bold_italics_cold: Collecting 20 samples in estimated 10.062 s (10k iterations)
+Benchmarking standalone/heavy/find_context_bold_italics_cold: Analyzing
+standalone/heavy/find_context_bold_italics_cold
+                        time:   [977.78 µs 978.47 µs 979.27 µs]
+                        thrpt:  [1.4979 GiB/s 1.4991 GiB/s 1.5002 GiB/s]
+                 change:
+                        time:   [−17.860% −17.627% −17.409%] (p = 0.00 < 0.05)
+                        thrpt:  [+21.079% +21.400% +21.744%]
+                        Performance has improved.
+Benchmarking standalone/heavy/find_context_headings_cold
+Benchmarking standalone/heavy/find_context_headings_cold: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_headings_cold: Collecting 20 samples in estimated 10.108 s (16k iterations)
+Benchmarking standalone/heavy/find_context_headings_cold: Analyzing
+standalone/heavy/find_context_headings_cold
+                        time:   [634.00 µs 634.30 µs 634.62 µs]
+                        thrpt:  [2.3114 GiB/s 2.3125 GiB/s 2.3137 GiB/s]
+                 change:
+                        time:   [−15.904% −15.868% −15.835%] (p = 0.00 < 0.05)
+                        thrpt:  [+18.815% +18.861% +18.911%]
+                        Performance has improved.
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) low mild
+Benchmarking standalone/heavy/find_context_thematic_breaks_cold
+Benchmarking standalone/heavy/find_context_thematic_breaks_cold: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_thematic_breaks_cold: Collecting 20 samples in estimated 10.014 s (11k iterations)
+Benchmarking standalone/heavy/find_context_thematic_breaks_cold: Analyzing
+standalone/heavy/find_context_thematic_breaks_cold
+                        time:   [882.86 µs 883.55 µs 884.60 µs]
+                        thrpt:  [1.6582 GiB/s 1.6602 GiB/s 1.6615 GiB/s]
+                 change:
+                        time:   [−15.362% −15.253% −15.103%] (p = 0.00 < 0.05)
+                        thrpt:  [+17.790% +17.999% +18.150%]
+                        Performance has improved.
+Found 3 outliers among 20 measurements (15.00%)
+  2 (10.00%) high mild
+  1 (5.00%) high severe
+Benchmarking standalone/heavy/find_context_blockquotes_cold
+Benchmarking standalone/heavy/find_context_blockquotes_cold: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_blockquotes_cold: Collecting 20 samples in estimated 10.028 s (14k iterations)
+Benchmarking standalone/heavy/find_context_blockquotes_cold: Analyzing
+standalone/heavy/find_context_blockquotes_cold
+                        time:   [702.96 µs 703.26 µs 703.49 µs]
+                        thrpt:  [2.0851 GiB/s 2.0858 GiB/s 2.0867 GiB/s]
+                 change:
+                        time:   [−15.954% −15.726% −15.522%] (p = 0.00 < 0.05)
+                        thrpt:  [+18.374% +18.661% +18.982%]
+                        Performance has improved.
+Benchmarking standalone/heavy/find_context_bullet_items_cold
+Benchmarking standalone/heavy/find_context_bullet_items_cold: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_bullet_items_cold: Collecting 20 samples in estimated 10.101 s (12k iterations)
+Benchmarking standalone/heavy/find_context_bullet_items_cold: Analyzing
+standalone/heavy/find_context_bullet_items_cold
+                        time:   [843.99 µs 844.62 µs 845.06 µs]
+                        thrpt:  [1.7358 GiB/s 1.7367 GiB/s 1.7380 GiB/s]
+                 change:
+                        time:   [−16.985% −16.905% −16.824%] (p = 0.00 < 0.05)
+                        thrpt:  [+20.227% +20.344% +20.460%]
+                        Performance has improved.
+Benchmarking standalone/heavy/find_context_ordered_items_cold
+Benchmarking standalone/heavy/find_context_ordered_items_cold: Warming up for 3.0000 s
+Benchmarking standalone/heavy/find_context_ordered_items_cold: Collecting 20 samples in estimated 10.072 s (12k iterations)
+Benchmarking standalone/heavy/find_context_ordered_items_cold: Analyzing
+standalone/heavy/find_context_ordered_items_cold
+                        time:   [814.70 µs 816.05 µs 817.04 µs]
+                        thrpt:  [1.7953 GiB/s 1.7975 GiB/s 1.8005 GiB/s]
+                 change:
+                        time:   [−16.507% −16.401% −16.290%] (p = 0.00 < 0.05)
+                        thrpt:  [+19.460% +19.618% +19.771%]
+                        Performance has improved.
+

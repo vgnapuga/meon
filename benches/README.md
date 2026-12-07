@@ -193,7 +193,7 @@ a quick local run; raise them for publication-grade numbers.
 ```
 CPU:             AMD Ryzen 5 5625U (Zen 3)
 RAM:             16 GB
-OS:              NixOS 26.05
+OS:              NixOS 26.11
 rustc (stable):  1.86.0
 rustc (nightly): 1.98.0-nightly
 Environment:     nix develop (isolated shell)
@@ -209,11 +209,11 @@ the hardware above (`perf stat`, 10 runs, user-space counters, stable build,
 
 | Corpus  | insn/cycle   | branch-misses  | cache-misses   |
 |---------|--------------|----------------|----------------|
-| `plain` | 5.09 -> 4.73 | 0.07% -> 0.06% | 1.42% -> 1.72% |
-| `hot`   | 4.32 -> 3.94 | 0.08% -> 0.09% | 4.58% -> 3.09% |
-| `heavy` | 3.86 -> 3.61 | 0.13% -> 0.11% | 6.79% -> 2.62% |
+| `plain` | 5.24 -> 4.63 | 0.08% -> 0.05% | 1.53% -> 1.64% |
+| `hot`   | 4.51 -> 3.86 | 0.08% -> 0.09% | 4.43% -> 2.45% |
+| `heavy` | 3.99 -> 3.60 | 0.11% -> 0.11% | 7.38% -> 2.34% |
 
-IPC holds at 3.6-5.1 with branch-misses near 0.1%, and the cache-miss rate
+IPC holds at 3.6-5.2 with branch-misses near 0.1%, and the cache-miss rate
 stays low as the input scales ~100x from `small` to `big` — the flat
 span-vector working set stays largely cache-resident.
 
@@ -222,42 +222,42 @@ span-vector working set stays largely cache-resident.
     
     ```
     Performance counter stats for 'cargo bench --bench meon-md_parse --features benches/small -- plain/full --profile-time 10' (10 runs):
-    
-             10 229,55 msec task-clock:u                    #    0,999 CPUs utilized               ( +-  0,09% )
-        42 940 004 250      cycles:u                        #    4,198 GHz                         ( +-  0,09% )  (83,36%)
-       218 764 234 353      instructions:u                  #    5,09  insn per cycle              ( +-  0,10% )  (83,33%)
-        35 086 851 687      branches:u                      #    3,430 G/sec                       ( +-  0,10% )  (83,32%)
-            25 611 871      branch-misses:u                 #    0,07% of all branches             ( +-  0,56% )  (83,34%)
-         2 032 549 469      cache-references:u              #  198,694 M/sec                       ( +-  0,10% )  (83,35%)
-            28 890 576      cache-misses:u                  #    1,42% of all cache refs           ( +-  0,69% )  (83,32%)
-    
-              10,23617 +- 0,00881 seconds time elapsed  ( +-  0,09% )
+   
+            10 255,34 msec task-clock:u                     #    0,999 CPUs utilized               ( +-  0,30% )
+       42 674 110 004      cycles:u                         #    4,161 GHz                         ( +-  0,28% )  (83,31%)
+      223 816 076 890      instructions:u                   #    5,24  insn per cycle              ( +-  0,29% )  (83,34%)
+       33 134 188 619      branches:u                       #    3,231 G/sec                       ( +-  0,29% )  (83,35%)
+           25 870 916      branch-misses:u                  #    0,08% of all branches             ( +-  0,30% )  (83,36%)
+        1 944 807 734      cache-references:u               #  189,639 M/sec                       ( +-  0,29% )  (83,34%)
+           29 813 164      cache-misses:u                   #    1,53% of all cache refs           ( +-  1,75% )  (83,33%)
+   
+              10,2609 +- 0,0305 seconds time elapsed  ( +-  0,30% )
     
     
     Performance counter stats for 'cargo bench --bench meon-md_parse --features benches/small -- hot/full --profile-time 10' (10 runs):
-    
-            10 232,54 msec task-clock:u                     #    0,998 CPUs utilized               ( +-  0,08% )
-       43 086 199 662      cycles:u                         #    4,211 GHz                         ( +-  0,11% )  (83,36%)
-      186 214 408 966      instructions:u                   #    4,32  insn per cycle              ( +-  0,15% )  (83,34%)
-       35 219 716 781      branches:u                       #    3,442 G/sec                       ( +-  0,15% )  (83,25%)
-           28 610 837      branch-misses:u                  #    0,08% of all branches             ( +-  0,13% )  (83,34%)
-          700 157 070      cache-references:u               #   68,425 M/sec                       ( +-  0,20% )  (83,36%)
-           32 053 100      cache-misses:u                   #    4,58% of all cache refs           ( +-  1,35% )  (83,38%)
-    
-              10,25184 +- 0,00836 seconds time elapsed  ( +-  0,08% )
+   
+            10 268,06 msec task-clock:u                     #    0,999 CPUs utilized               ( +-  0,19% )
+       42 681 927 715      cycles:u                         #    4,157 GHz                         ( +-  0,26% )  (83,35%)
+      192 523 379 134      instructions:u                   #    4,51  insn per cycle              ( +-  0,26% )  (83,32%)
+       35 395 367 986      branches:u                       #    3,447 G/sec                       ( +-  0,26% )  (83,35%)
+           29 908 597      branch-misses:u                  #    0,08% of all branches             ( +-  0,25% )  (83,33%)
+          714 819 216      cache-references:u               #   69,616 M/sec                       ( +-  0,26% )  (83,34%)
+           31 667 471      cache-misses:u                   #    4,43% of all cache refs           ( +-  0,70% )  (83,33%)
+  
+              10,2773 +- 0,0181 seconds time elapsed  ( +-  0,18% )
     
     
     Performance counter stats for 'cargo bench --bench meon-md_parse --features benches/small -- heavy/full --profile-time 10' (10 runs):
-    
-            10 240,16 msec task-clock:u                     #    0,999 CPUs utilized               ( +-  0,09% )
-       43 205 511 924      cycles:u                         #    4,219 GHz                         ( +-  0,11% )  (83,33%)
-      166 772 735 749      instructions:u                   #    3,86  insn per cycle              ( +-  0,13% )  (83,32%)
-       34 276 261 321      branches:u                       #    3,347 G/sec                       ( +-  0,14% )  (83,33%)
-           44 907 899      branch-misses:u                  #    0,13% of all branches             ( +-  0,70% )  (83,34%)
-          724 374 118      cache-references:u               #   70,739 M/sec                       ( +-  0,35% )  (83,36%)
-           49 163 554      cache-misses:u                   #    6,79% of all cache refs           ( +-  2,11% )  (83,35%)
-    
-              10,25073 +- 0,00908 seconds time elapsed  ( +-  0,09% )
+  
+            10 289,39 msec task-clock:u                     #    0,999 CPUs utilized               ( +-  0,13% )
+       42 958 477 158      cycles:u                         #    4,175 GHz                         ( +-  0,10% )  (83,33%)
+      171 612 691 428      instructions:u                   #    3,99  insn per cycle              ( +-  0,13% )  (83,32%)
+       34 550 630 866      branches:u                       #    3,358 G/sec                       ( +-  0,13% )  (83,32%)
+           37 801 388      branch-misses:u                  #    0,11% of all branches             ( +-  0,15% )  (83,35%)
+          686 437 644      cache-references:u               #   66,713 M/sec                       ( +-  0,14% )  (83,35%)
+           50 685 291      cache-misses:u                   #    7,38% of all cache refs           ( +-  0,79% )  (83,35%)
+  
+              10,2946 +- 0,0131 seconds time elapsed  ( +-  0,13% )
     ```
 
 </details>
@@ -268,41 +268,41 @@ span-vector working set stays largely cache-resident.
     ```
     Performance counter stats for 'cargo bench --bench meon-md_parse --features benches/big -- plain/full --profile-time 10' (10 runs):
    
-            15 766,90 msec task-clock:u                     #    0,999 CPUs utilized               ( +-  0,13% )
-       57 415 448 091      cycles:u                         #    3,642 GHz                         ( +-  0,12% )  (83,34%)
-      271 480 901 406      instructions:u                   #    4,73  insn per cycle              ( +-  0,21% )  (83,35%)
-       46 181 629 676      branches:u                       #    2,929 G/sec                       ( +-  0,20% )  (83,33%)
-           27 370 876      branch-misses:u                  #    0,06% of all branches             ( +-  3,81% )  (83,33%)
-        2 646 265 051      cache-references:u               #  167,837 M/sec                       ( +-  0,21% )  (83,33%)
-           45 505 010      cache-misses:u                   #    1,72% of all cache refs           ( +-  0,48% )  (83,33%)
+            15 767,77 msec task-clock:u                     #    1,000 CPUs utilized               ( +-  0,14% )
+       56 643 970 983      cycles:u                         #    3,592 GHz                         ( +-  0,19% )  (83,32%)
+      262 141 871 724      instructions:u                   #    4,63  insn per cycle              ( +-  0,18% )  (83,33%)
+       42 058 678 359      branches:u                       #    2,667 G/sec                       ( +-  0,17% )  (83,33%)
+           21 520 618      branch-misses:u                  #    0,05% of all branches             ( +-  3,50% )  (83,35%)
+        2 430 397 699      cache-references:u               #  154,137 M/sec                       ( +-  0,18% )  (83,34%)
+           39 841 212      cache-misses:u                   #    1,64% of all cache refs           ( +-  0,60% )  (83,33%)
    
-              15,7794 +- 0,0188 seconds time elapsed  ( +-  0,12% )
+              15,7724 +- 0,0220 seconds time elapsed  ( +-  0,14% )
     
     
-     Performance counter stats for 'cargo bench --bench meon-md_parse --features benches/big -- hot/full --profile-time 10' (10 runs):
+    Performance counter stats for 'cargo bench --bench meon-md_parse --features benches/big -- hot/full --profile-time 10' (10 runs):
+  
+            15 806,14 msec task-clock:u                     #    0,999 CPUs utilized               ( +-  0,12% )
+       45 490 581 293      cycles:u                         #    2,878 GHz                         ( +-  0,12% )  (83,34%)
+      175 791 563 783      instructions:u                   #    3,86  insn per cycle              ( +-  0,15% )  (83,35%)
+       33 813 950 707      branches:u                       #    2,139 G/sec                       ( +-  0,14% )  (83,35%)
+           30 811 378      branch-misses:u                  #    0,09% of all branches             ( +-  0,82% )  (83,34%)
+        1 200 582 401      cache-references:u               #   75,957 M/sec                       ( +-  0,13% )  (83,32%)
+           29 400 810      cache-misses:u                   #    2,45% of all cache refs           ( +-  1,18% )  (83,32%)
+  
+              15,8152 +- 0,0179 seconds time elapsed  ( +-  0,11% )
     
-             15 704,54 msec task-clock:u                     #    0,999 CPUs utilized               ( +-  0,10% )
-        45 345 606 824      cycles:u                         #    2,887 GHz                         ( +-  0,14% )  (83,35%)
-       178 657 494 273      instructions:u                   #    3,94  insn per cycle              ( +-  0,19% )  (83,34%)
-        35 051 476 785      branches:u                       #    2,232 G/sec                       ( +-  0,19% )  (83,34%)
-            33 024 256      branch-misses:u                  #    0,09% of all branches             ( +-  0,44% )  (83,33%)
-         1 213 788 136      cache-references:u               #   77,289 M/sec                       ( +-  0,17% )  (83,32%)
-            37 526 901      cache-misses:u                   #    3,09% of all cache refs           ( +-  0,68% )  (83,34%)
     
-               15,7154 +- 0,0158 seconds time elapsed  ( +-  0,10% )
-    
-    
-     Performance counter stats for 'cargo bench --bench meon-md_parse --features benches/big -- heavy/full --profile-time 10' (10 runs):
-    
-             15 703,29 msec task-clock:u                     #    0,999 CPUs utilized               ( +-  0,12% )
-        46 411 408 196      cycles:u                         #    2,956 GHz                         ( +-  0,17% )  (83,35%)
-       167 358 470 651      instructions:u                   #    3,61  insn per cycle              ( +-  0,18% )  (83,35%)
-        34 841 370 726      branches:u                       #    2,219 G/sec                       ( +-  0,18% )  (83,33%)
-            39 704 223      branch-misses:u                  #    0,11% of all branches             ( +-  0,45% )  (83,32%)
-         1 363 939 130      cache-references:u               #   86,857 M/sec                       ( +-  0,13% )  (83,31%)
-            35 731 776      cache-misses:u                   #    2,62% of all cache refs           ( +-  0,45% )  (83,36%)
-    
-               15,7176 +- 0,0194 seconds time elapsed  ( +-  0,12% )
+    Performance counter stats for 'cargo bench --bench meon-md_parse --features benches/big -- heavy/full --profile-time 10' (10 runs):
+  
+            15 764,41 msec task-clock:u                     #    1,000 CPUs utilized               ( +-  0,17% )
+       46 306 752 294      cycles:u                         #    2,937 GHz                         ( +-  0,19% )  (83,33%)
+      166 886 658 528      instructions:u                   #    3,60  insn per cycle              ( +-  0,25% )  (83,34%)
+       34 221 901 527      branches:u                       #    2,171 G/sec                       ( +-  0,25% )  (83,35%)
+           37 571 311      branch-misses:u                  #    0,11% of all branches             ( +-  0,87% )  (83,34%)
+        1 438 624 691      cache-references:u               #   91,258 M/sec                       ( +-  0,24% )  (83,34%)
+           33 614 659      cache-misses:u                   #    2,34% of all cache refs           ( +-  0,65% )  (83,32%)
+  
+              15,7681 +- 0,0274 seconds time elapsed  ( +-  0,17% )
     ```
 
 </details>
