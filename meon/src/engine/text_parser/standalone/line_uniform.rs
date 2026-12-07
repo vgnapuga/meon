@@ -16,7 +16,7 @@ use super::common::*;
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
-pub struct LineUniformIter<'a, T, M, F>
+pub struct LineUniformIter<'a, T, M, F, O: SpanIndex = u32>
 where
     M: Fn(u8) -> bool,
     F: Fn(u8) -> T,
@@ -33,6 +33,7 @@ where
     nn: usize,
     streaming: bool,
     _t: std::marker::PhantomData<T>,
+    offset: core::marker::PhantomData<O>,
 }
 
 impl<'a, T, M, F> LineUniformIter<'a, T, M, F>
@@ -62,6 +63,25 @@ where
         matches: M,
         make: F,
     ) -> Self {
+        Self::new_with_offset(src, min, breaks, sep, matches, make)
+    }
+}
+
+impl<'a, T, M, F, O: SpanIndex> LineUniformIter<'a, T, M, F, O>
+where
+    M: Fn(u8) -> bool,
+    F: Fn(u8) -> T,
+{
+    /// Create an iterator that emits spans with the selected offset type.
+    /// Scans only the prefix addressable by that type.
+    pub fn new_with_offset(
+        src: &'a [u8],
+        min: u32,
+        breaks: impl Into<LineBreaks>,
+        sep: u8,
+        matches: M,
+        make: F,
+    ) -> Self {
         let breaks: LineBreaks = breaks.into();
         let mut needles = [0u8; 3];
         let (nn, streaming) = match probe_matcher(&matches, &mut needles) {
@@ -69,7 +89,7 @@ where
             None => (0, false),
         };
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             min,
             breaks,
             eol: breaks.eol,
@@ -81,11 +101,12 @@ where
             nn,
             streaming,
             _t: std::marker::PhantomData,
+            offset: core::marker::PhantomData,
         }
     }
 }
 
-impl<T, M, F> LineUniformIter<'_, T, M, F>
+impl<T, M, F, O: SpanIndex> LineUniformIter<'_, T, M, F, O>
 where
     M: Fn(u8) -> bool,
     F: Fn(u8) -> T,
@@ -93,7 +114,7 @@ where
     /// Streaming scan: `memchr` for the probed delimiter bytes, line-start
     /// check, then a single forward walk that both validates the line and
     /// finds its end.
-    fn next_streaming(&mut self) -> Option<(T, Span)> {
+    fn next_streaming(&mut self) -> Option<(T, Span<O>)> {
         let src = self.src;
         let len = src.len();
         loop {
@@ -131,7 +152,7 @@ where
 
             if valid && count >= self.min {
                 let meta = (self.make)(delim);
-                let span = Span::new(p as u32, i as u32);
+                let span = Span::<O>::from_usize(p, i);
                 let le = find_line_end(src, i, self.eol);
                 self.pos = if le < len { le + 1 } else { len };
                 return Some((meta, span));
@@ -144,14 +165,14 @@ where
     }
 }
 
-impl<T, M, F> Iterator for LineUniformIter<'_, T, M, F>
+impl<T, M, F, O: SpanIndex> Iterator for LineUniformIter<'_, T, M, F, O>
 where
     M: Fn(u8) -> bool,
     F: Fn(u8) -> T,
 {
-    type Item = (T, Span);
+    type Item = (T, Span<O>);
 
-    fn next(&mut self) -> Option<(T, Span)> {
+    fn next(&mut self) -> Option<(T, Span<O>)> {
         if self.streaming {
             return self.next_streaming();
         }
@@ -179,7 +200,7 @@ where
                     }
                     if valid && count >= self.min {
                         let meta = (self.make)(delim);
-                        let span = Span::new(self.pos as u32, ce as u32);
+                        let span = Span::<O>::from_usize(self.pos, ce);
                         self.pos = if le < len { le + 1 } else { len };
                         return Some((meta, span));
                     }

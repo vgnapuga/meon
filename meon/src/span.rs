@@ -2,17 +2,11 @@
 //!
 //! [`MAX_INPUT_LEN`]: MAX_INPUT_LEN
 
-/// The maximum byte length of a source slice accepted by the default
-/// [`Span<u32>`](Span) representation.
+/// The maximum input length addressable by the default [`Span<u32>`](Span).
 ///
-/// Spans are stored as `u32` offsets by default, so any input larger than
-/// this value would silently truncate span endpoints. A grammar can select a
-/// different offset type with `limits { offset = u8 | u16 | u32 | u64; }`.
-/// Its checked methods reject an input that does not fit only when the
-/// grammar sets `max_input_bytes`; otherwise they read the prefix that fits.
-///
-/// In practice the default limit is 4 GiB, which exceeds any realistic
-/// document size.
+/// Generated parsers, finders and context builders scan only the prefix
+/// addressable by the grammar's offset type. Checked methods apply any
+/// configured `max_input_bytes` limit to the original input length first.
 pub const MAX_INPUT_LEN: usize = u32::MAX as usize;
 
 /// An unsigned integer type that can store a byte offset in a [`Span`].
@@ -103,6 +97,13 @@ impl Span<u32> {
 impl<T: SpanIndex> Span<T> {
     /// The largest input length this span type can address.
     pub const MAX_INPUT_LEN: usize = T::MAX;
+
+    /// Return the prefix whose end offset fits in this span type.
+    #[doc(hidden)]
+    #[inline]
+    pub fn input_prefix(source: &[u8]) -> &[u8] {
+        &source[..source.len().min(Self::MAX_INPUT_LEN)]
+    }
 
     /// Construct a span from explicit offsets of the selected type.
     pub const fn from_parts(start: T, end: T) -> Self {

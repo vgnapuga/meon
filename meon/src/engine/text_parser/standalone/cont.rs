@@ -2,6 +2,55 @@
 
 use super::common::*;
 
+/// Count bytes after the continuation prefixes of each line, retaining line
+/// endings within the supplied slice. The first line can start inside a
+/// prefix, so its remaining markers are supplied separately.
+#[doc(hidden)]
+pub fn marked_content_len(
+    src: &[u8],
+    first_line_markers: &[u8],
+    markers: &[u8],
+    breaks: LineBreaks,
+    sep: u8,
+    tab: u8,
+) -> usize {
+    if markers.is_empty() && first_line_markers.is_empty() {
+        return src.len();
+    }
+    let mut skipped = 0;
+    let mut ls = 0;
+    let mut prefix = first_line_markers;
+    while ls < src.len() {
+        let eol = find_line_end(src, ls, breaks.eol);
+        let le = breaks.content_end(src, ls, eol);
+        let mut p = ls;
+        for &marker in prefix {
+            if p == le || src[p] != marker {
+                break;
+            }
+            p += 1;
+            if p < le && (src[p] == sep || src[p] == tab) {
+                p += 1;
+            }
+        }
+        skipped += p - ls;
+        ls = eol.saturating_add(1);
+        prefix = markers;
+    }
+    src.len() - skipped
+}
+
+/// Locate the end of a continuation block or paragraph's content, before
+/// the line ending that terminates the block.
+#[doc(hidden)]
+pub fn block_content_end(src: &[u8], start: usize, end: usize, breaks: LineBreaks) -> usize {
+    if end > start && src[end - 1] == breaks.eol {
+        breaks.content_end(src, start, end - 1)
+    } else {
+        end
+    }
+}
+
 /// Iterator over line-continuation block spans in a byte slice, **including
 /// same-type self-nesting** on one line (`> >` opens two frames).
 ///
@@ -21,11 +70,12 @@ use super::common::*;
 /// the full parser's close order.
 ///
 /// The frames open across lines are kept, as in the full parse, in a fixed
-/// array of `N` entries: no allocation, and no cap but the grammar's own.
+/// array of `N` entries. A content cap uses the prefix lengths accumulated
+/// as those frames open and continue.
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
-pub struct ContIter<'a, const N: usize> {
+pub struct ContIter<'a, const N: usize, O: SpanIndex = u32> {
     src: &'a [u8],
     byte: u8,
     eol: u8,
@@ -34,12 +84,16 @@ pub struct ContIter<'a, const N: usize> {
     /// Current line-start scan position.
     pos: usize,
     /// Start offsets of currently-open frames, outermost first.
-    open: [u32; N],
+    open: [O; N],
+    /// Prefix bytes excluded from each open frame's content.
+    prefix_bytes: [O; N],
     open_len: usize,
     /// Closed spans buffered in emit (innermost-first) order, drained by `next`.
-    pending: [Span; N],
+    pending: [Span<O>; N],
     pending_len: usize,
     pending_idx: usize,
+    content_limit: Option<u64>,
+    breaks: LineBreaks,
 }
 
 impl<'a, const N: usize> ContIter<'a, N> {
@@ -59,19 +113,40 @@ impl<'a, const N: usize> ContIter<'a, N> {
     /// `N` is the grammar's `max_nest`: at most this many frames open per
     /// line, and markers beyond it are content, matching the full parse.
     pub fn new(src: &'a [u8], byte: u8, eol: u8, sep: u8, tab: u8) -> Self {
+        Self::new_with_offset(src, byte, eol, sep, tab)
+    }
+}
+
+impl<'a, const N: usize, O: SpanIndex> ContIter<'a, N, O> {
+    /// Create an iterator that emits spans with the selected offset type.
+    /// Scans only the prefix addressable by that type.
+    pub fn new_with_offset(src: &'a [u8], byte: u8, eol: u8, sep: u8, tab: u8) -> Self {
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             byte,
             eol,
             sep,
             tab,
             pos: 0,
-            open: [0u32; N],
+            open: [O::from_usize(0); N],
+            prefix_bytes: [O::from_usize(0); N],
             open_len: 0,
-            pending: [Span::new(0, 0); N],
+            pending: [Span::<O>::from_usize(0, 0); N],
             pending_len: 0,
             pending_idx: 0,
+            content_limit: None,
+            breaks: eol.into(),
         }
+    }
+
+    /// Apply a cap to the continuation content.
+    #[doc(hidden)]
+    pub fn with_content_limit(mut self, limit: Option<u64>, breaks: LineBreaks) -> Self {
+        self.content_limit = limit;
+        if limit.is_some() {
+            self.breaks = breaks;
+        }
+        self
     }
 
     /// Position just past a marker at `p` (marker byte + one optional `sep`/`tab`).
@@ -86,21 +161,41 @@ impl<'a, const N: usize> ContIter<'a, N> {
 
     /// Close frames `[from, open_len)` at `end`, innermost-first, into `pending`.
     #[inline]
-    fn close_from(&mut self, from: usize, end: u32) {
+    fn close_from(&mut self, from: usize, end: usize) {
         let mut i = self.open_len;
         while i > from {
             i -= 1;
-            self.pending[self.pending_len] = Span::new(self.open[i], end);
+            let span = Span::<O>::from_parts(self.open[i], O::from_usize(end));
+            if let Some(limit) = self.content_limit {
+                let start = span.start_usize();
+                let content_end = block_content_end(self.src, start, end, self.breaks);
+                let content_len = if self.breaks.eol == self.eol {
+                    content_end - start - self.prefix_bytes[i].to_usize()
+                } else {
+                    marked_content_len(
+                        &self.src[start..content_end],
+                        &[self.byte],
+                        &[self.byte; N][..=i],
+                        self.breaks,
+                        self.sep,
+                        self.tab,
+                    )
+                };
+                if content_len as u64 > limit {
+                    continue;
+                }
+            }
+            self.pending[self.pending_len] = span;
             self.pending_len += 1;
         }
         self.open_len = from;
     }
 }
 
-impl<const N: usize> Iterator for ContIter<'_, N> {
-    type Item = Span;
+impl<const N: usize, O: SpanIndex> Iterator for ContIter<'_, N, O> {
+    type Item = Span<O>;
 
-    fn next(&mut self) -> Option<Span> {
+    fn next(&mut self) -> Option<Span<O>> {
         let src = self.src;
         let len = src.len();
         loop {
@@ -115,7 +210,7 @@ impl<const N: usize> Iterator for ContIter<'_, N> {
 
             // End of input: flush every still-open frame, innermost-first.
             if self.open_len > 0 && self.pos >= len {
-                self.close_from(0, len as u32);
+                self.close_from(0, len);
                 continue;
             }
 
@@ -132,7 +227,7 @@ impl<const N: usize> Iterator for ContIter<'_, N> {
                 match hit {
                     Some(q) if q == self.pos => q,
                     _ => {
-                        self.close_from(0, self.pos as u32);
+                        self.close_from(0, self.pos);
                         self.pos = hit.unwrap_or(len);
                         continue;
                     }
@@ -147,36 +242,42 @@ impl<const N: usize> Iterator for ContIter<'_, N> {
                 q
             };
 
-            // Process the marker line at `ls` (a line start by construction):
-            // peel the open frames, then open new ones — the same
-            // peel/open/close machinery as `parse_block!`, re-peeling the
-            // line whenever a missing marker closed part of the stack.
+            // Peel the frames whose markers continue on this line. A
+            // missing marker closes the remaining frames at the line start.
             let le = find_line_end(src, ls, self.eol);
-            loop {
-                let mut cur = ls;
-                let mut fi = 0;
-                let mut broke = false;
-                while fi < self.open_len {
-                    if cur < le && src[cur] == self.byte {
-                        cur = self.consume_marker(cur, le);
-                        fi += 1;
-                    } else {
-                        self.close_from(fi, ls as u32);
-                        broke = true;
-                        break;
-                    }
-                }
-                if !broke {
-                    // Open phase: further markers open new frames, bounded by
-                    // the grammar's `max_nest` cap. Markers past the cap are
-                    // ordinary content, matching the full parse.
-                    while cur < le && src[cur] == self.byte && self.open_len < N {
-                        self.open[self.open_len] = cur as u32;
-                        self.open_len += 1;
-                        cur = self.consume_marker(cur, le);
-                    }
+            let measure = self.content_limit.is_some() && self.breaks.eol == self.eol;
+            let content_end = if measure {
+                self.breaks.content_end(src, ls, le)
+            } else {
+                le
+            };
+            let mut cur = ls;
+            let mut depth = 0;
+            while depth < self.open_len {
+                if cur == le || src[cur] != self.byte {
+                    self.close_from(depth, ls);
                     break;
                 }
+                cur = self.consume_marker(cur, le);
+                if measure {
+                    let prefix_len = cur.min(content_end) - ls;
+                    self.prefix_bytes[depth] =
+                        O::from_usize(self.prefix_bytes[depth].to_usize() + prefix_len);
+                }
+                depth += 1;
+            }
+
+            // New frames start at their own marker. On this first line they
+            // exclude only that marker and its optional separator.
+            while cur < le && src[cur] == self.byte && self.open_len < N {
+                self.open[self.open_len] = O::from_usize(cur);
+                let next = self.consume_marker(cur, le);
+                if measure {
+                    self.prefix_bytes[self.open_len] =
+                        O::from_usize(next.min(content_end).saturating_sub(cur));
+                }
+                self.open_len += 1;
+                cur = next;
             }
 
             self.pos = if le < len { le + 1 } else { len };

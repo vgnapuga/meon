@@ -1,0 +1,152 @@
+┌─ corpus: plain
+│  size:          2.80 MiB  (2937800 bytes)
+│  elements:         2     (0.0 per KiB)
+│  span mem:      0.00 MiB  (~0.0% of input, 8 B/span lower bound)
+│
+│          headings:         0 √    thematic_breaks:         0 √         paragraphs:         1 √
+│       blockquotes:         0 √       fenced_codes:         0 √       bullet_items:         0 √
+│     ordered_items:         0 √              bolds:         0 √            italics:         0 √
+│      bold_italics:         0 √              codes:         0 √              links:         0 √
+│         autolinks:         0 √        hard_breaks:         0 √              texts:         1 √
+└─
+Benchmarking compare/plain/meon-md
+Benchmarking compare/plain/meon-md: Warming up for 3.0000 s
+Benchmarking compare/plain/meon-md: Collecting 20 samples in estimated 10.046 s (17k iterations)
+Benchmarking compare/plain/meon-md: Analyzing
+compare/plain/meon-md   time:   [605.92 µs 606.24 µs 606.61 µs]
+                        thrpt:  [4.5104 GiB/s 4.5132 GiB/s 4.5155 GiB/s]
+                 change:
+                        time:   [−36.788% −36.661% −36.532%] (p = 0.00 < 0.05)
+                        thrpt:  [+57.559% +57.880% +58.199%]
+                        Performance has improved.
+Benchmarking compare/plain/pulldown-cmark
+Benchmarking compare/plain/pulldown-cmark: Warming up for 3.0000 s
+Benchmarking compare/plain/pulldown-cmark: Collecting 20 samples in estimated 10.002 s (3150 iterations)
+Benchmarking compare/plain/pulldown-cmark: Analyzing
+compare/plain/pulldown-cmark
+                        time:   [3.2088 ms 3.2188 ms 3.2262 ms]
+                        thrpt:  [868.43 MiB/s 870.43 MiB/s 873.13 MiB/s]
+                 change:
+                        time:   [+1.8203% +2.8700% +3.5719%] (p = 0.00 < 0.05)
+                        thrpt:  [−3.4487% −2.7899% −1.7877%]
+                        Performance has regressed.
+Found 5 outliers among 20 measurements (25.00%)
+  1 (5.00%) low severe
+  1 (5.00%) high mild
+  3 (15.00%) high severe
+Benchmarking compare/plain/comrak
+Benchmarking compare/plain/comrak: Warming up for 3.0000 s
+Benchmarking compare/plain/comrak: Collecting 20 samples in estimated 12.161 s (1050 iterations)
+Benchmarking compare/plain/comrak: Analyzing
+compare/plain/comrak    time:   [11.446 ms 11.473 ms 11.498 ms]
+                        thrpt:  [243.67 MiB/s 244.21 MiB/s 244.78 MiB/s]
+                 change:
+                        time:   [+33.326% +34.185% +35.052%] (p = 0.00 < 0.05)
+                        thrpt:  [−25.954% −25.476% −24.996%]
+                        Performance has regressed.
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) low severe
+  1 (5.00%) high mild
+
+
+┌─ corpus: hot
+│  size:          0.79 MiB  (830600 bytes)
+│  elements:     70000     (86.3 per KiB)
+│  span mem:      0.53 MiB  (~67.4% of input, 8 B/span lower bound)
+│
+│          headings:      5000 √    thematic_breaks:         0 √         paragraphs:      5000 √
+│       blockquotes:         0 √       fenced_codes:         0 √       bullet_items:         0 √
+│     ordered_items:         0 √              bolds:      5000 √            italics:      5000 √
+│      bold_italics:         0 √              codes:      5000 √              links:      5000 √
+│         autolinks:      5000 √        hard_breaks:         0 √              texts:     35000 √
+└─
+Benchmarking compare/hot/meon-md
+Benchmarking compare/hot/meon-md: Warming up for 3.0000 s
+Benchmarking compare/hot/meon-md: Collecting 20 samples in estimated 10.086 s (16k iterations)
+Benchmarking compare/hot/meon-md: Analyzing
+compare/hot/meon-md     time:   [673.28 µs 674.90 µs 676.11 µs]
+                        thrpt:  [1.1441 GiB/s 1.1462 GiB/s 1.1489 GiB/s]
+                 change:
+                        time:   [−16.604% −16.176% −15.840%] (p = 0.00 < 0.05)
+                        thrpt:  [+18.821% +19.298% +19.910%]
+                        Performance has improved.
+Benchmarking compare/hot/pulldown-cmark
+Benchmarking compare/hot/pulldown-cmark: Warming up for 3.0000 s
+Benchmarking compare/hot/pulldown-cmark: Collecting 20 samples in estimated 10.753 s (1890 iterations)
+Benchmarking compare/hot/pulldown-cmark: Analyzing
+compare/hot/pulldown-cmark
+                        time:   [5.7259 ms 5.7446 ms 5.7591 ms]
+                        thrpt:  [137.54 MiB/s 137.89 MiB/s 138.34 MiB/s]
+                 change:
+                        time:   [−0.5312% −0.3443% −0.1605%] (p = 0.00 < 0.05)
+                        thrpt:  [+0.1608% +0.3455% +0.5341%]
+                        Change within noise threshold.
+Found 4 outliers among 20 measurements (20.00%)
+  4 (20.00%) high mild
+Benchmarking compare/hot/comrak
+Benchmarking compare/hot/comrak: Warming up for 3.0000 s
+Benchmarking compare/hot/comrak: Collecting 20 samples in estimated 10.559 s (840 iterations)
+Benchmarking compare/hot/comrak: Analyzing
+compare/hot/comrak      time:   [12.501 ms 12.522 ms 12.545 ms]
+                        thrpt:  [63.145 MiB/s 63.259 MiB/s 63.364 MiB/s]
+                 change:
+                        time:   [−0.1316% +0.1657% +0.4516%] (p = 0.29 > 0.05)
+                        thrpt:  [−0.4496% −0.1654% +0.1318%]
+                        No change in performance detected.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+
+┌─ corpus: heavy
+│  size:          1.50 MiB  (1575020 bytes)
+│  elements:    144000     (93.6 per KiB)
+│  span mem:      1.10 MiB  (~73.1% of input, 8 B/span lower bound)
+│
+│          headings:      2000 √    thematic_breaks:      2000 √         paragraphs:      4000 √
+│       blockquotes:      4000 √       fenced_codes:      4000 √       bullet_items:      6000 √
+│     ordered_items:      4000 √              bolds:     12000 √            italics:     12000 √
+│      bold_italics:      6000 √              codes:     10000 √              links:      6000 √
+│         autolinks:      4000 √        hard_breaks:         0 √              texts:     68000 √
+└─
+Benchmarking compare/heavy/meon-md
+Benchmarking compare/heavy/meon-md: Warming up for 3.0000 s
+Benchmarking compare/heavy/meon-md: Collecting 20 samples in estimated 10.249 s (6300 iterations)
+Benchmarking compare/heavy/meon-md: Analyzing
+compare/heavy/meon-md   time:   [1.6375 ms 1.6391 ms 1.6407 ms]
+                        thrpt:  [915.49 MiB/s 916.40 MiB/s 917.27 MiB/s]
+                 change:
+                        time:   [−11.553% −11.478% −11.399%] (p = 0.00 < 0.05)
+                        thrpt:  [+12.866% +12.966% +13.062%]
+                        Performance has improved.
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking compare/heavy/pulldown-cmark
+Benchmarking compare/heavy/pulldown-cmark: Warming up for 3.0000 s
+Benchmarking compare/heavy/pulldown-cmark: Collecting 20 samples in estimated 11.012 s (840 iterations)
+Benchmarking compare/heavy/pulldown-cmark: Analyzing
+compare/heavy/pulldown-cmark
+                        time:   [13.196 ms 13.207 ms 13.218 ms]
+                        thrpt:  [113.64 MiB/s 113.73 MiB/s 113.83 MiB/s]
+                 change:
+                        time:   [+1.5638% +1.7657% +1.9813%] (p = 0.00 < 0.05)
+                        thrpt:  [−1.9428% −1.7351% −1.5397%]
+                        Performance has regressed.
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) low mild
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking compare/heavy/comrak
+Benchmarking compare/heavy/comrak: Warming up for 3.0000 s
+Benchmarking compare/heavy/comrak: Collecting 20 samples in estimated 13.329 s (420 iterations)
+Benchmarking compare/heavy/comrak: Analyzing
+compare/heavy/comrak    time:   [31.898 ms 31.933 ms 31.980 ms]
+                        thrpt:  [46.968 MiB/s 47.037 MiB/s 47.089 MiB/s]
+                 change:
+                        time:   [+0.3647% +0.7920% +1.2411%] (p = 0.00 < 0.05)
+                        thrpt:  [−1.2259% −0.7858% −0.3633%]
+                        Change within noise threshold.
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) low severe
+  1 (5.00%) high mild
+

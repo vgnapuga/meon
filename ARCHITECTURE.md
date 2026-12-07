@@ -213,8 +213,8 @@ are `macro_rules!` patterns and match exactly one token shape: inside an
 `on_trigger { ... }` block the sub-rules in the order `symmetric`,
 `asymmetric`, `chained`, `key_value`; only `parse_inside` in a symmetric
 body, and `balanced` before `parse_inside` in an asymmetric one; `prefix` last in a
-`chained` body; `eq`, `allow_sep`, `end`, `key`, `value` in that order in a
-`key_value` body; every setting closed by `;` and every arm by `,`.
+`chained` body; `eq`, `allow_sep`, optional `allow_key_whitespace`, `end`,
+`key` and `value` in that order in a `key_value` body; every setting closed by `;` and every arm by `,`.
 
 `normalize.rs` rewrites the former into the latter, which makes the front-end
 the single authority on the shape a grammar may take: whatever
@@ -256,7 +256,7 @@ SymmetricExact  { field, byte, count, opaque, cap }
 AsymmetricExact { field, open, close, count, opaque, balanced, cap }
 Chained         { field, open1, close1, open2, close2, prefix, ty,
                   pf, ff, sf, first_flags, second_flags, cap }
-KeyValue        { field, eq, end, allow_sep, ty, kf, vf }
+KeyValue        { field, eq, end, allow_sep, allow_key_whitespace, ty, kf, vf }
 LineMarker      { field, byte, max, ty, var, body }
 LineUniform     { field, pat, min, ty, var, body }
 Fence           { field, pat, min, cap }
@@ -284,7 +284,8 @@ threaded through the collected-fields structure.
 `build_define_content` emits a single call to the runtime macro:
 
 ```
-mc::define_content!(Name {
+mc::define_content!(@parser NameContent {
+    offset = Offset;
     inline        { field: Type [div], ... }
     inline_simple { field [div], ... }
     line          { field: Type [div], ... }
@@ -294,28 +295,29 @@ mc::define_content!(Name {
 ```
 
 `mc` is the resolved runtime crate path (`crate` when expanding inside `meon`
-itself, the imported name otherwise). See §16 for the hygiene mechanism.
+itself, an absolute dependency path otherwise). See §16 for the hygiene mechanism.
 
 `define_content!` itself (a declarative macro in `engine/content.rs`) expands
 this into two types:
 
-- `NameState` — mutable accumulator, all fields `pub(crate)`.
+- `NameContentState` — mutable accumulator, with its element fields visible
+  within the crate.
 - `NameContent<'a>` — public output struct borrowing the source.
 
-It also emits `push_<field>` and `push_merge_<field>` methods on `NameState`
+It also emits `push_<field>` and `push_merge_<field>` methods on `NameContentState`
 for every `inline_simple` field. The merge variant coalesces adjacent spans
 (gap ≤ 1 byte) into a single entry.
 
 ### 6.2 Parser struct and `parse` method
 
-The `define_parser!` expansion emits:
+The `define_parser!` expansion has this shape:
 
-```rust
+```text
 pub struct NameParser;
 
 impl NameParser {
     // Emitted only when `max_input_bytes` is set.
-    fn __meon_check_input(source: &[u8]) -> Result<(), InputBytesTooLarge> {
+    fn __meon_check_input(source: &[u8]) -> Result<(), InputBytesTooLarge<Offset>> {
         if source.len() > MAX as usize {
             Err(InputBytesTooLarge { len: source.len(), max: MAX })
         } else {
@@ -325,7 +327,7 @@ impl NameParser {
 
     pub fn parse(
         source: &[u8],
-    ) -> Result<NameContent<'_>, InputBytesTooLarge> {
+    ) -> Result<NameContent<'_>, InputBytesTooLarge<Offset>> {
         Self::__meon_check_input(source)?; // omitted when no limit
         Ok(Self::parse_unchecked(source))
     }
@@ -333,14 +335,16 @@ impl NameParser {
     pub fn parse_unchecked(source: &[u8]) -> NameContent<'_> {
         mc::parse_text!(
             source;
-            sep = ..., eol = ..., tab = ..., escape = ..., max_nest = ...;
+            state = NameContentState, off = Offset,
+            sep = ..., eol = ..., tab = ..., escape = ..., max_nest = ..., crlf = ...,
+            max_inline_span = ..., max_line_span = ..., max_block_span = ..., reparse = ...;
             inline  { /* stripped grammar */ }
             lines   { /* stripped grammar */ }
             blocks  { /* stripped grammar */ }
         )
     }
 
-    mc::define_standalone_fns! { sep=..., eol=..., tab=..., escape=...; ... }
+    mc::define_standalone_fns! { sep=..., eol=..., tab=..., escape=..., off=..., ...; ... }
 }
 ```
 
@@ -462,10 +466,11 @@ layout that directly reflects parsing semantics:
 `Vec<Span>` — single byte range, no extra metadata.
 `Vec<(T, Span)>` — per-element metadata paired with a content span.
 
-The `NameState` accumulator holds the source length and one `Vec` per field,
+The `NameContentState` accumulator holds the scanned prefix length and one
+`Vec` per field,
 all starting unallocated. `define_content!` generates a `push_<field>` method
 per field — the only append path the runtime macros use — which reserves
-`source.len() / div` elements the first time that field receives one. A rule
+`prefix.len() / div` elements the first time that field receives one. A rule
 that never matches therefore never allocates: a grammar with a dozen element
 kinds costs what the document actually contains, not what the grammar could
 describe.
@@ -573,9 +578,9 @@ its inline run. A forward pass marks unescaped delimiters, excluding line
 markers; a reverse pass pairs them. Each cell records the close balancing a
 virtual opener after that byte. Cells at closing bytes also store the reverse
 stack's parent links, so no separate working stack is allocated. An exact
-reservation follows an initial run-end scan. The single reusable `Vec<u32>`
-contains one plane per balanced component: four bytes per indexed byte per
-plane, up to eight with two planes. Earlier successful chains consume disjoint
+reservation follows an initial run-end scan. The single reusable vector
+uses the grammar's offset type and holds one plane per indexed component.
+With the default `u32`, each plane uses four bytes per indexed byte. Earlier successful chains consume disjoint
 ranges, and subsequent balanced queries use constant-time lookups. The search
 work is linear per rule. Transparent chained phases continue to use their
 existing streaming state machine.
@@ -731,7 +736,10 @@ If an outer continuation's marker is gone mid-line while inner frames were
 still open, those inner frames close together with it (innermost-first), the
 depth drops, and `parse_text!`'s main loop re-runs from the same line start
 so the remainder of the line is reprocessed fresh against the now-shallower
-stack — see §7's main-loop pseudocode.
+stack. With a block cap, the parser tracks the bytes consumed by each
+continuation prefix on the first pass through a line. Closing a frame
+subtracts the accumulated prefixes and its final line ending in constant
+time. The generated continuation finders also accumulate prefix lengths.
 
 ### Return value
 
@@ -746,9 +754,12 @@ caller re-runs from the same line start to reprocess the remainder.
 
 ## 12. Standalone iterators
 
-Every rule that supports standalone scanning generates a `find_*` method via
-`define_standalone_fns!`. Each method constructs one of the iterator structs
-from `engine/text_parser/standalone/`.
+Every rule that supports standalone scanning generates checked and
+unchecked `find_*` methods via `define_standalone_fns!`. The iterators use
+the grammar's offset type for emitted spans and for stored offsets in
+frames and matching caches. Byte-slice indices used during scanning are
+`usize`. Constructors without an explicit offset select `u32` where
+provided. Each iterator scans only the prefix its offset type can address.
 
 Standalone iterators follow one rule's own semantics: escapes, opening-run
 counts, balanced depth or bounded transparent frames, and blank-line limits.
@@ -787,16 +798,18 @@ paragraph, block-line, fence and same-marker continuation boundaries.
 
 ### Context-aware variants — `ParseContext` and `find_context_*`
 
-Rules with `parse_inside = false` (code spans, strings, autolinks) and
-fences are *opaque*: the full parser never matches anything inside them.
-The generated `Parser::context(source)` builds a `ParseContext` — a sorted,
-non-overlapping set of every opaque region — in one streaming pass whose
-needle set unifies the fence bytes and the opaque triggers (one
+Fences and rules with `parse_inside = false` (such as code spans, strings
+and autolinks) suppress matches inside their regions while within their
+caps. The generated `Parser::context(source)` builds a `ParseContext<Offset>`,
+a sorted, non-overlapping set of opaque regions. The streaming scan uses a
+needle set that unifies fence bytes and inline triggers (one
 `memchr`/`memchr2`/`memchr3` search per iteration up to three distinct
 bytes, `swar::find_any` up to the needle buffer's capacity, then a byte
 table for a wider set). The region vector is preallocated from the
-grammar's own `[cap]` divisors. Opaque inline matching inside the builder is
-escape-aware and paragraph-bounded, and a fence-opening line ends the
+grammar's own `[cap]` divisors. The builder writes accepted ranges directly
+to that vector and measures content only for constructs with an active cap.
+An over-limit match is rescanned before the outer scan continues. Opaque
+inline matching is escape-aware and paragraph-bounded, and a fence-opening line ends the
 paragraph, mirroring the full parser.
 
 Opaque symmetric and exact asymmetric arms are selected after measuring the
@@ -854,9 +867,12 @@ broadcast(b)          = b as u64 * ONES
 has_byte(chunk, cast) = (chunk ^ cast).wrapping_sub(ONES) & !(chunk ^ cast) & HIGHS
 ```
 
-`has_byte` returns a mask with the high bit set in each byte-lane that equals
-the target. If any lane matches, the trailing-zero count divided by 8 gives
-the byte index.
+Words are loaded with `u64::from_le_bytes`, so the earliest source byte
+occupies the least significant lane on either byte order. The mask marks
+equal lanes. A borrow in the subtraction can also mark later lanes,
+so the lowest set bit is the one guaranteed to identify a match.
+Dividing its trailing-zero count by eight gives the first matching byte's
+index in the word.
 
 For multiple targets, masks are OR-ed:
 
@@ -901,9 +917,10 @@ satisfy `start <= end <= source.len()`.
 of thousands of spans — the vecs stay in fewer cache lines. The default's
 trade-off is the 4 GiB input limit (`MAX_INPUT_LEN = u32::MAX as usize`).
 A grammar can select `u8`, `u16`, `u32` or `u64` with
-`limits { offset = ...; }`. Its checked methods reject an input over the
-selected type only when `max_input_bytes` is set; an absent key or `_` reads
-only the prefix that fits.
+`limits { offset = ...; }`. Every scan uses a prefix whose exclusive end
+fits both the offset type and `usize`. Checked entry points can enforce
+`max_input_bytes` on the entire source before scanning. The output content
+retains a borrow of the entire source.
 
 Zero-length spans (`start == end`) are used for position-only markers such as
 hard-break anchors.
@@ -963,7 +980,7 @@ dependent crates. Unqualified macro names would fail to resolve. The solution:
 pub(crate) fn crate_path() -> TokenStream {
     match crate_name("meon") {
         Ok(FoundCrate::Itself)       => quote! { crate },
-        Ok(FoundCrate::Name(name))   => { let i = Ident::new(&name, ...); quote! { #i } },
+        Ok(FoundCrate::Name(name))   => { let i = Ident::new(&name, ...); quote! { ::#i } },
         Err(_)                        => quote! { crate },
     }
 }
@@ -986,6 +1003,12 @@ quote! {
 }
 ```
 
+Each grammar gets a `NameContentState` type and, when needed, a private
+reparse method on `NameParser`. The expansion passes the concrete state
+type into `parse_text!`, so multiple declarations can share a module.
+Generated standard-library references are qualified. Metadata types,
+expressions and byte patterns resolve in the grammar's module.
+
 ### `$crate` in declarative macros
 
 Inside `define_content!` and `parse_text!`, references to other items from
@@ -993,7 +1016,7 @@ the `meon` crate use `$crate::`:
 
 ```rust
 $crate::span::Span
-$crate::parse_text!(@dispatch ...)
+$crate::parse_text!(@body ...)
 $crate::swar::find_any(...)
 ```
 
@@ -1004,16 +1027,16 @@ is imported.
 
 Runtime macros refer to dependencies through `$crate` re-exports rather than
 requiring grammar crates to import transitive dependency names. The engine
-re-exports both `paste` and `memchr`:
+re-exports both `pastey` and `memchr`:
 
 ```rust
 // meon/src/lib.rs
-#[doc(hidden)] pub use paste;
+#[doc(hidden)] pub use pastey;
 #[doc(hidden)] pub use memchr;
 ```
 
-And references them as `$crate::paste::paste!` and `$crate::memchr::memchr`
-inside the macros. Grammar crates only need to depend on `meon`; `paste` and
+And references them as `$crate::pastey::paste!` and `$crate::memchr::memchr`
+inside the macros. Grammar crates only need to depend on `meon`; `pastey` and
 `memchr` are transitive.
 
 ---
@@ -1114,13 +1137,14 @@ Chained rules have a raw finder only: fully opaque matches are context sources,
 while a rule with a transparent component is neither a context source nor a
 context-aware consumer.
 
-### 4 GiB input limit
+### Addressable input prefix
 
-Spans store byte offsets in the selected `offset` type. Inputs larger than its
-maximum produce truncated spans unless a limit is set. A grammar can set
-`max_input_bytes = 0` (or the offset maximum) to make its checked methods
-reject them; an absent key or `_` reads only the prefix that fits. The fuzz harness guards against this with an early return.
-In practice no text document approaches this limit.
+The offset type bounds the exclusive end of every scan. The default
+`u32` can address up to `u32::MAX` bytes. A scan over a longer source
+ends at that boundary, even when it falls inside a token. Set
+`max_input_bytes = 0` to have checked methods reject an input longer than
+the selected type's maximum, or set a smaller explicit cap. See §19 for
+the input check and span caps.
 
 ---
 
@@ -1178,30 +1202,34 @@ grammar-wide nesting cap, three span-length caps and an input-length cap:
 |-------------------|-------------------------------------------------------------|
 | `offset`          | Span offset type: `u8`, `u16`, `u32` or `u64`; default `u32`.|
 | `max_nest`        | Shared cap of the inline and block stacks; default `1`.     |
-| `max_inline_span` | Longest emitted inline span, in bytes; default absent.      |
-| `max_line_span`   | Longest emitted line span, in bytes; default absent.        |
-| `max_block_span`  | Longest emitted block span, in bytes; default absent.       |
-| `max_input_bytes` | Longest accepted source, in bytes; default absent.          |
+| `max_inline_span` | Maximum inline content length, in bytes; default absent.      |
+| `max_line_span`   | Maximum line content length, in bytes; default absent.        |
+| `max_block_span`  | Maximum block content length, in bytes; default absent.       |
+| `max_input_bytes` | Maximum raw input length, in bytes; default absent.          |
 
-`max_nest` is also accepted in the header for existing grammars; if both are
-present they must agree. The span caps are measured on the clean span,
-`end - start` of the stored `Span`, without delimiters. `0` and the offset
-type's maximum are normalized to absent; a value above the offset maximum is
-a compile error.
+`max_nest` is also accepted in the header for existing grammars. When both
+forms are present, they must agree. The span caps count content bytes
+with the matching rule's own delimiters and skipped separators excluded.
+A `chained` or `key_value` match adds the lengths of its two components.
+A `line_simple` match has no content. Fences count their body, including
+its line endings. Recognized continuation prefixes are excluded from
+the measured content. Plain paragraphs and continuation blocks also
+exclude the terminating line ending.
 
-`max_input_bytes` is not normalized to absent. `0` and the offset type's
-maximum both mean that maximum; the checked methods reject a larger source.
-`_` or an absent key means no check, and the parser reads only the prefix that
-fits. A value above the offset maximum is a compile error. The check runs at the start of every
-checked method — `parse`, `find_*`, `find_context_*`, `context` — before any
-parser state, context map or `Vec` is allocated. The unchecked variants skip
-it.
+The front-end emits each span cap as `[]` or `[N]`. Both `0` and the
+offset type's maximum normalize to `[]`, which omits the corresponding
+span comparison. A value above the offset maximum is a compile error.
+`[N]` uses the smallest unsigned literal that holds the value.
 
-The front-end emits each cap as an optional token, `[]` or `[N]`. `[]` means
-no cap: the runtime macros emit no comparison, no fallback push and no reparse
-helper for that level. `[N]` is emitted as the smallest unsigned literal that
-holds the value (`u8`, `u16`, `u32` or `u64`); comparisons are done in
-`usize`.
+`max_input_bytes` uses the length of the original byte slice, including
+all syntax. Both `0` and the offset type's maximum select that maximum.
+`_` or an absent key omit the check. A value above the offset maximum is
+a compile error. The check runs at the start of `parse`, `find_*`,
+`find_context_*` and `context`. The unchecked variants skip it and
+still scan only the addressable prefix.
+
+On 32-bit targets, the generated input check narrows a `u64` limit
+to `usize`, truncating values above `usize::MAX`.
 
 ### Full parse
 
@@ -1214,11 +1242,10 @@ holds the value (`u8`, `u16`, `u32` or `u64`); comparisons are done in
   A `key_value` pair is dropped and is not reparsed: its value text is
   consumed with the pair, while completed inner elements remain.
 - **Line and block spans** — a line rule, block item or `cont` span over its
-  cap is not emitted; the span itself is pushed to the grammar's
-  `blocks { fallback => ... }` field, while inline content keeps being
-  scanned. A fence over the cap is also reparsed: its content is split into
-  paragraph runs at blank lines, `cont` markers of the frames below it are
-  skipped, and the fence is no longer opaque.
+  cap falls back to the grammar's `blocks { fallback => ... }` field.
+  Inline scanning still runs. An over-limit fence also goes to that
+  fallback field and its body is scanned as paragraph runs with enclosing
+  continuation prefixes skipped.
 - **Fallback fields** — `inline` fallback text is never capped. The block
   fallback paragraph is not pushed when its own span exceeds the block cap.
 
@@ -1229,14 +1256,12 @@ continuation markers of the frames that held the fence.
 
 ### Standalone and context
 
-Every `find_*` and `find_context_*` iterator applies the same caps: a yielded
-span longer than its level's cap is skipped. Context-free opaque finders skip
-an over-limit match and resume after it; they do not search its interior for
-the same kind. `ParseContext` drops an over-limit opaque region and rescans
-its interior for nested regions, so context-aware finders see the same
-structure the full parse reparses. A fence over `max_block_span` is not added
-to the context map and its content is rescanned. Over-limit line and block
-items are filtered by their finders.
+Finders skip matches whose measured content exceeds the rule's cap.
+Context-free opaque finders resume after the whole match. The context
+builder rescans the interior of over-limit opaque matches and fences,
+bounded by `max_nest`, so context-aware finders can see the regions
+inside. With the relevant cap disabled, the builder emits the opaque
+range directly without measuring its content.
 
 ---
 

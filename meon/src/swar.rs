@@ -57,8 +57,9 @@ fn broadcast(b: u8) -> u64 {
     b as u64 * ONES
 }
 
-/// Return a mask with the high bit set in each byte-lane of `chunk` that
-/// equals `bcast` (a broadcast of the target byte).
+/// Mark matching byte lanes in `chunk` with their high bits. A borrow can
+/// also mark a more significant lane, so only the lowest set bit is
+/// guaranteed to identify a match.
 ///
 /// Uses the classic SWAR identity:
 /// `has = (chunk ^ bcast).wrapping_sub(ONES) & !(chunk ^ bcast) & HIGHS`
@@ -143,16 +144,15 @@ fn find_any_wide<const N: usize>(targets: [u8; N], src: &[u8]) -> Option<usize> 
     {
         let bcasts = targets.map(broadcast);
         while i + 8 <= len {
-            let chunk = u64::from_ne_bytes(src[i..i + 8].try_into().unwrap());
+            // Put earlier bytes in less significant lanes so a borrow can
+            // only create false hits after a real match in source order.
+            let chunk = u64::from_le_bytes(src[i..i + 8].try_into().unwrap());
             let mut mask = 0u64;
             for &bcast in &bcasts {
                 mask |= has_byte(chunk, bcast);
             }
             if mask != 0 {
-                #[cfg(target_endian = "little")]
                 return Some(i + (mask.trailing_zeros() / 8) as usize);
-                #[cfg(target_endian = "big")]
-                return Some(i + (mask.leading_zeros() / 8) as usize);
             }
             i += 8;
         }
@@ -216,5 +216,13 @@ mod tests {
     fn test_04_wide_earliest_wins() {
         let hay = b"....d..a..";
         assert_eq!(find_any(*b"abcd", hay), Some(4));
+    }
+
+    // 05. The byte before the first hit differs only in its low bit. A
+    //     borrow in the SWAR mask must not make it the first hit.
+    #[test]
+    fn test_05_wide_ignores_borrow_before_match() {
+        let hay = b"........`a..c...";
+        assert_eq!(find_any(*b"abcd", hay), Some(9));
     }
 }

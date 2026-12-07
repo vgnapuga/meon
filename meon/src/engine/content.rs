@@ -130,16 +130,23 @@
 //!     pub paragraphs:   Vec<Span>,
 //! }
 //! ```
+//!
+//! Direct invocations also define the `ParseState` alias for the low-level
+//! parser macros. `define_parser!` passes the concrete state type instead,
+//! so multiple grammars can share the same module.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! define_content {
+    (@parser $name:ident { offset = $off:ty; $($rest:tt)* }) => {
+        $crate::define_content!(@impl $name, $off, [] { $($rest)* });
+    };
     ( $name:ident { offset = $off:ty; $($rest:tt)* }) => {
-        $crate::define_content!(@impl $name, $off { $($rest)* });
+        $crate::define_content!(@impl $name, $off, [ParseState] { $($rest)* });
     };
     ( $name:ident { $($rest:tt)* }) => {
-        $crate::define_content!(@impl $name, u32 { $($rest)* });
+        $crate::define_content!(@impl $name, u32, [ParseState] { $($rest)* });
     };
-    (@impl $name:ident, $off:ty {
+    (@impl $name:ident, $off:ty, [$($state_alias:ident)?] {
         inline {
             $( $inline_field:ident : $inline_ty:ty [$inline_div:literal] ),* $(,)?
         }
@@ -160,22 +167,22 @@ macro_rules! define_content {
             pub(crate) struct [<$name State>] {
                 #[allow(dead_code)]
                 src_len: usize,
-                $( pub(crate) $inline_field:        Vec<$inline_ty>, )*
-                $( pub(crate) $inline_simple_field: Vec<$crate::span::Span<$off>>, )*
-                $( pub(crate) $line_field:          Vec<($line_ty, $crate::span::Span<$off>)>, )*
-                $( pub(crate) $block_field:         Vec<($block_ty, $crate::span::Span<$off>)>, )*
-                $( pub(crate) $block_simple_field:  Vec<$crate::span::Span<$off>>, )*
+                $( pub(crate) $inline_field:        ::std::vec::Vec<$inline_ty>, )*
+                $( pub(crate) $inline_simple_field: ::std::vec::Vec<$crate::span::Span<$off>>, )*
+                $( pub(crate) $line_field:          ::std::vec::Vec<($line_ty, $crate::span::Span<$off>)>, )*
+                $( pub(crate) $block_field:         ::std::vec::Vec<($block_ty, $crate::span::Span<$off>)>, )*
+                $( pub(crate) $block_simple_field:  ::std::vec::Vec<$crate::span::Span<$off>>, )*
             }
 
             impl [<$name State>] {
                 pub(crate) fn new(n: usize) -> Self {
                     Self {
                         src_len: n,
-                        $( $inline_field:        Vec::new(), )*
-                        $( $inline_simple_field: Vec::new(), )*
-                        $( $line_field:          Vec::new(), )*
-                        $( $block_field:         Vec::new(), )*
-                        $( $block_simple_field:  Vec::new(), )*
+                        $( $inline_field:        ::std::vec::Vec::new(), )*
+                        $( $inline_simple_field: ::std::vec::Vec::new(), )*
+                        $( $line_field:          ::std::vec::Vec::new(), )*
+                        $( $block_field:         ::std::vec::Vec::new(), )*
+                        $( $block_simple_field:  ::std::vec::Vec::new(), )*
                     }
                 }
 
@@ -204,8 +211,8 @@ macro_rules! define_content {
                 $(
                     #[allow(dead_code)]
                     #[inline(always)]
-                    pub(crate) fn [<push_ $line_field>]<S: $crate::span::SpanIndex>(
-                        &mut self, v: ($line_ty, $crate::span::Span<S>),
+                    pub(crate) fn [<push_ $line_field>](
+                        &mut self, v: ($line_ty, $crate::span::Span<impl $crate::span::SpanIndex>),
                     ) {
                         let v = (v.0, $crate::span::Span::<$off>::from_usize(
                             v.1.start_usize(), v.1.end_usize()));
@@ -232,8 +239,8 @@ macro_rules! define_content {
                 $(
                     #[allow(dead_code)]
                     #[inline(always)]
-                    pub(crate) fn [<push_ $block_field>]<S: $crate::span::SpanIndex>(
-                        &mut self, v: ($block_ty, $crate::span::Span<S>),
+                    pub(crate) fn [<push_ $block_field>](
+                        &mut self, v: ($block_ty, $crate::span::Span<impl $crate::span::SpanIndex>),
                     ) {
                         let v = (v.0, $crate::span::Span::<$off>::from_usize(
                             v.1.start_usize(), v.1.end_usize()));
@@ -260,8 +267,8 @@ macro_rules! define_content {
                 $(
                     #[allow(dead_code)]
                     #[inline(always)]
-                    pub(crate) fn [<push_ $block_simple_field>]<S: $crate::span::SpanIndex>(
-                        &mut self, s: $crate::span::Span<S>,
+                    pub(crate) fn [<push_ $block_simple_field>](
+                        &mut self, s: $crate::span::Span<impl $crate::span::SpanIndex>,
                     ) {
                         let s = $crate::span::Span::<$off>::from_usize(
                             s.start_usize(), s.end_usize());
@@ -290,8 +297,8 @@ macro_rules! define_content {
                 $(
                     #[allow(dead_code)]
                     #[inline(always)]
-                    pub(crate) fn [<push_ $inline_simple_field>]<S: $crate::span::SpanIndex>(
-                        &mut self, s: $crate::span::Span<S>,
+                    pub(crate) fn [<push_ $inline_simple_field>](
+                        &mut self, s: $crate::span::Span<impl $crate::span::SpanIndex>,
                     ) {
                         let s = $crate::span::Span::<$off>::from_usize(
                             s.start_usize(), s.end_usize());
@@ -318,12 +325,12 @@ macro_rules! define_content {
                     }
 
                     #[inline(always)]
-                    pub(crate) fn [<push_merge_ $inline_simple_field>]<S: $crate::span::SpanIndex>(
-                        &mut self, s: $crate::span::Span<S>, floor: usize,
+                    pub(crate) fn [<push_merge_ $inline_simple_field>](
+                        &mut self, s: $crate::span::Span<impl $crate::span::SpanIndex>, floor: usize,
                     ) {
                         let s = $crate::span::Span::<$off>::from_usize(
                             s.start_usize(), s.end_usize());
-                        if let Some(last) = self.$inline_simple_field.last_mut() {
+                        if let ::core::option::Option::Some(last) = self.$inline_simple_field.last_mut() {
                             if last.start != last.end
                                 && s.start != s.end
                                 && last.end_usize() >= floor
@@ -350,16 +357,16 @@ macro_rules! define_content {
                 }
             }
 
-            pub(crate) type ParseState = [<$name State>];
+            $(pub(crate) type $state_alias = [<$name State>];)?
 
             #[allow(missing_docs)]
             pub struct $name<'a> {
                 pub source: &'a [u8],
-                $( pub $inline_field:        Vec<$inline_ty>, )*
-                $( pub $inline_simple_field: Vec<$crate::span::Span<$off>>, )*
-                $( pub $line_field:          Vec<($line_ty, $crate::span::Span<$off>)>, )*
-                $( pub $block_field:         Vec<($block_ty, $crate::span::Span<$off>)>, )*
-                $( pub $block_simple_field:  Vec<$crate::span::Span<$off>>, )*
+                $( pub $inline_field:        ::std::vec::Vec<$inline_ty>, )*
+                $( pub $inline_simple_field: ::std::vec::Vec<$crate::span::Span<$off>>, )*
+                $( pub $line_field:          ::std::vec::Vec<($line_ty, $crate::span::Span<$off>)>, )*
+                $( pub $block_field:         ::std::vec::Vec<($block_ty, $crate::span::Span<$off>)>, )*
+                $( pub $block_simple_field:  ::std::vec::Vec<$crate::span::Span<$off>>, )*
             }
         }
     };

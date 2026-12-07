@@ -14,7 +14,7 @@ use super::common::*;
 ///
 /// Obtained via the generated `Parser::find_*` methods; rarely constructed
 /// directly.
-pub struct LineMarkerIter<'a, T, F>
+pub struct LineMarkerIter<'a, T, F, O: SpanIndex = u32>
 where
     F: Fn(u8) -> T,
 {
@@ -26,6 +26,7 @@ where
     make: F,
     pos: usize,
     _t: std::marker::PhantomData<T>,
+    offset: core::marker::PhantomData<O>,
 }
 
 impl<'a, T, F> LineMarkerIter<'a, T, F>
@@ -53,8 +54,26 @@ where
         sep: u8,
         make: F,
     ) -> Self {
+        Self::new_with_offset(src, byte, max, breaks, sep, make)
+    }
+}
+
+impl<'a, T, F, O: SpanIndex> LineMarkerIter<'a, T, F, O>
+where
+    F: Fn(u8) -> T,
+{
+    /// Create an iterator that emits spans with the selected offset type.
+    /// Scans only the prefix addressable by that type.
+    pub fn new_with_offset(
+        src: &'a [u8],
+        byte: u8,
+        max: u8,
+        breaks: impl Into<LineBreaks>,
+        sep: u8,
+        make: F,
+    ) -> Self {
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             byte,
             max,
             breaks: breaks.into(),
@@ -62,17 +81,18 @@ where
             make,
             pos: 0,
             _t: std::marker::PhantomData,
+            offset: core::marker::PhantomData,
         }
     }
 }
 
-impl<T, F> Iterator for LineMarkerIter<'_, T, F>
+impl<T, F, O: SpanIndex> Iterator for LineMarkerIter<'_, T, F, O>
 where
     F: Fn(u8) -> T,
 {
-    type Item = (T, Span);
+    type Item = (T, Span<O>);
 
-    fn next(&mut self) -> Option<(T, Span)> {
+    fn next(&mut self) -> Option<(T, Span<O>)> {
         let src = self.src;
         let len = src.len();
         loop {
@@ -101,12 +121,12 @@ where
                 if i >= ce {
                     let meta = (self.make)(c);
                     self.pos = next;
-                    return Some((meta, Span::new(i as u32, i as u32)));
+                    return Some((meta, Span::<O>::from_usize(i, i)));
                 }
                 if src[i] == self.sep {
                     let meta = (self.make)(c);
                     self.pos = next;
-                    return Some((meta, Span::new((i + 1) as u32, ce as u32)));
+                    return Some((meta, Span::<O>::from_usize(i + 1, ce)));
                 }
             }
 

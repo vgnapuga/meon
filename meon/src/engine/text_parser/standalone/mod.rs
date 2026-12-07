@@ -122,7 +122,7 @@ pub mod symmetric;
 /// | `asymmetric_balanced(open, close)`               | `find_<field>`   | [`AsymmetricBalancedIter`] |
 /// | `asymmetric_stack(open, close, balanced)`        | `find_<field>`   | [`AsymmetricStackIter`] |
 /// | `chained(o1,c1,tb,o2,c2,ub,tr,prefix,Type,..)`   | `find_<field>`   | [`ChainedIter`]         |
-/// | `kv(eq, end, allow, Type, kf, vf)`               | `find_<field>`   | [`KvIter`]              |
+/// | `kv(eq, end, allow, Type, kf, vf, key_ws)`        | `find_<field>`   | [`KvIter`]              |
 /// | `line_marker(byte, max, Type, var, rule)`        | `find_<field>`   | [`LineMarkerIter`]      |
 /// | `line_uniform((pat), min, Type, var, rule)`      | `find_<field>`   | [`LineUniformIter`]     |
 /// | `fence((pat), min)`                              | `find_<field>`   | [`FenceIter`]           |
@@ -147,6 +147,9 @@ pub mod symmetric;
 /// generated `__meon_check_input` and return [`InputBytesTooLarge`](crate::InputBytesTooLarge)
 /// before constructing an iterator. When the key is absent or `_`, no check
 /// code is generated at all; the checked methods return `Ok` directly.
+/// Both checked and unchecked methods scan only the prefix addressable by
+/// the selected offset type. Finders construct their spans in that type
+/// and apply any configured span cap to the content bytes of the match.
 ///
 /// # Standalone semantics
 ///
@@ -203,8 +206,10 @@ macro_rules! define_standalone_fns {
             $crate::define_standalone_fns!(@check $check, source);
             ::core::result::Result::Ok(Self::context_unchecked(source))
         }
-        /// [`context`](Self::context) without the input length check.
+        /// [`context`](Self::context) without the configured length check.
+        /// Scans only the prefix addressable by the offset type.
         pub fn context_unchecked(source: &[u8]) -> $crate::ParseContext<$off> {
+            let source = $crate::span::Span::<$off>::input_prefix(source);
             const LINES: $crate::LineModel = $crate::LineModel {
                 eol: $eol,
                 sep: $sep,
@@ -273,10 +278,10 @@ macro_rules! define_standalone_fns {
 
     // A span cap is applied only when its token is present.
     (@opt_limit []) => {
-        None
+        ::core::option::Option::None
     };
     (@opt_limit [$n:literal]) => {
-        Some($n as u64)
+        ::core::option::Option::Some($n as u64)
     };
     // An input check is emitted only when the grammar sets a limit.
     (@check [], $src:ident) => {};
@@ -286,27 +291,10 @@ macro_rules! define_standalone_fns {
     (@filter [], $it:expr, $f:expr) => {
         $it
     };
-    (@filter [$n:literal], $it:expr, $f:expr) => {
-        $it.filter(move |x| ($f)(x) as usize <= $n as usize)
-    };
-    (@filter_span $off:tt, [], $it:expr, $f:expr) => {
-        $it.map(|s| $crate::span::Span::<$off>::from_usize(
-            s.start_usize(), s.end_usize()))
-    };
-    (@filter_span $off:tt, [$n:literal], $it:expr, $f:expr) => {
-        $it.filter(move |x| ($f)(x) as usize <= $n as usize)
-            .map(|s| $crate::span::Span::<$off>::from_usize(
-                s.start_usize(), s.end_usize()))
-    };
-    (@filter_pair $off:tt, [], $it:expr, $f:expr) => {
-        $it.map(|(t, s)| (t, $crate::span::Span::<$off>::from_usize(
-            s.start_usize(), s.end_usize())))
-    };
-    (@filter_pair $off:tt, [$n:literal], $it:expr, $f:expr) => {
-        $it.filter(move |x| ($f)(x) as usize <= $n as usize)
-            .map(|(t, s)| (t, $crate::span::Span::<$off>::from_usize(
-                s.start_usize(), s.end_usize())))
-    };
+    (@filter [$n:literal], $it:expr, $f:expr) => {{
+        let limit: u64 = $n;
+        ::core::iter::Iterator::filter($it, move |x| ($f)(x) as u64 <= limit)
+    }};
 
     // Transparent symmetric rule: context-free finder + context-aware finder.
     (@fns sep=$sep:tt eol=$eol:tt lb=$lb:tt tab=$tab:tt esc=$esc:tt maxn=$maxn:tt lim=($max_inline:tt, $max_line:tt, $max_block:tt) check=$check:tt, off=$off:tt ;
@@ -324,7 +312,7 @@ macro_rules! define_standalone_fns {
             }
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = $crate::span::Span<$off>> + '_ {
-                $crate::define_standalone_fns!(@filter_span $off, $max_inline, $crate::SymmetricExactIter::new(source, $byte, $count, $lb, $esc), |s: &$crate::span::Span<$off>| (s.end - s.start))
+                $crate::define_standalone_fns!(@filter $max_inline, $crate::SymmetricExactIter::<$off>::new_with_offset(source, $byte, $count, $lb, $esc), |s: &$crate::span::Span<$off>| s.len_usize())
             }
             #[allow(missing_docs)]
             pub fn [<find_context_ $field>]<'s>(
@@ -342,7 +330,8 @@ macro_rules! define_standalone_fns {
                 source: &'s [u8],
                 ctx: &'s $crate::ParseContext<$off>,
             ) -> impl ::std::iter::Iterator<Item = $crate::span::Span<$off>> + 's {
-                $crate::define_standalone_fns!(@filter_span $off, $max_inline, $crate::ContextSymmetricExactIter::new(source, $byte, $count, $eol, $esc, ctx), |s: &$crate::span::Span<$off>| (s.end - s.start))
+                $crate::define_standalone_fns!(@filter $max_inline, $crate::ContextSymmetricExactIter::new(source, $byte, $count, $eol, $esc, ctx),
+                    |s: &$crate::span::Span<$off>| ctx.inline_content_len(source, *s))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -367,7 +356,7 @@ macro_rules! define_standalone_fns {
             }
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = $crate::span::Span<$off>> + '_ {
-                $crate::define_standalone_fns!(@filter_span $off, $max_inline, $crate::SymmetricExactIter::new(source, $byte, $count, $lb, $esc), |s: &$crate::span::Span<$off>| (s.end - s.start))
+                $crate::define_standalone_fns!(@filter $max_inline, $crate::SymmetricExactIter::<$off>::new_with_offset(source, $byte, $count, $lb, $esc), |s: &$crate::span::Span<$off>| s.len_usize())
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -397,7 +386,7 @@ macro_rules! define_standalone_fns {
             }
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = $crate::span::Span<$off>> + '_ {
-                $crate::define_standalone_fns!(@filter_span $off, $max_inline, $crate::AsymmetricStackIter::new(source, $open, $close, $bal, $maxn, $lb, $esc), |s: &$crate::span::Span<$off>| (s.end - s.start))
+                $crate::define_standalone_fns!(@filter $max_inline, $crate::AsymmetricStackIter::<$off>::new_with_offset(source, $open, $close, $bal, $maxn, $lb, $esc), |s: &$crate::span::Span<$off>| s.len_usize())
             }
             #[allow(missing_docs)]
             pub fn [<find_context_ $field>]<'s>(
@@ -415,8 +404,9 @@ macro_rules! define_standalone_fns {
                 source: &'s [u8],
                 ctx: &'s $crate::ParseContext<$off>,
             ) -> impl ::std::iter::Iterator<Item = $crate::span::Span<$off>> + 's {
-                $crate::define_standalone_fns!(@filter_span $off, $max_inline, $crate::ContextAsymmetricStackIter::new(
-                    source, $open, $close, $bal, $maxn, $eol, $esc, ctx), |s: &$crate::span::Span<$off>| (s.end - s.start))
+                $crate::define_standalone_fns!(@filter $max_inline, $crate::ContextAsymmetricStackIter::new(
+                    source, $open, $close, $bal, $maxn, $eol, $esc, ctx),
+                    |s: &$crate::span::Span<$off>| ctx.inline_content_len(source, *s))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -440,7 +430,7 @@ macro_rules! define_standalone_fns {
             }
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = $crate::span::Span<$off>> + '_ {
-                $crate::define_standalone_fns!(@filter_span $off, $max_inline, $crate::AsymmetricBalancedIter::new(source, $open, $close, $lb, $esc), |s: &$crate::span::Span<$off>| (s.end - s.start))
+                $crate::define_standalone_fns!(@filter $max_inline, $crate::AsymmetricBalancedIter::<$off>::new_with_offset(source, $open, $close, $lb, $esc), |s: &$crate::span::Span<$off>| s.len_usize())
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -463,7 +453,7 @@ macro_rules! define_standalone_fns {
             }
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = $crate::span::Span<$off>> + '_ {
-                $crate::define_standalone_fns!(@filter_span $off, $max_inline, $crate::AsymmetricExactIter::new(source, $open, $close, $count, $lb, $esc), |s: &$crate::span::Span<$off>| (s.end - s.start))
+                $crate::define_standalone_fns!(@filter $max_inline, $crate::AsymmetricExactIter::<$off>::new_with_offset(source, $open, $close, $count, $lb, $esc), |s: &$crate::span::Span<$off>| s.len_usize())
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -500,14 +490,19 @@ macro_rules! define_standalone_fns {
                     second_balanced: $ub,
                 };
                 $crate::define_standalone_fns!(@filter $max_inline, $crate::ChainedIter::new(source, SPEC, $prefix, $tr, $lb, $esc,
-                    |$pf, $ff, $sf| $ty { $pf, $ff, $sf }), |el: &$ty| (el.$sf.end - el.$ff.start))
+                    |$pf, $ff, $sf| $ty { $pf, $ff, $sf }), |el: &$ty| {
+                        $crate::engine::text_parser::standalone::chained::chain_content_len(
+                            el.$ff.start_usize(), el.$ff.end_usize(),
+                            el.$sf.start_usize(), el.$sf.end_usize(),
+                        )
+                    })
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
     };
 
     (@fns sep=$sep:tt eol=$eol:tt lb=$lb:tt tab=$tab:tt esc=$esc:tt maxn=$maxn:tt lim=($max_inline:tt, $max_line:tt, $max_block:tt) check=$check:tt, off=$off:tt ;
-     kv($eq:literal, $end:literal, $allow:ident, $ty:ty, $kf:ident, $vf:ident) => $field:ident ; $($rest:tt)*) => {
+     kv($eq:literal, $end:literal, $allow:ident, $ty:ty, $kf:ident, $vf:ident $(, $key_ws:ident)?) => $field:ident ; $($rest:tt)*) => {
         $crate::pastey::paste! {
             #[allow(missing_docs)]
             pub fn [<find_ $field>](
@@ -522,7 +517,7 @@ macro_rules! define_standalone_fns {
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = $ty> + '_ {
                 $crate::define_standalone_fns!(@filter $max_inline, $crate::KvIter::new(source, $eq, $end, $allow, $lb, $sep, $tab, $esc, $maxn,
-                    |$kf, $vf| $ty { $kf, $vf }), |el: &$ty| (el.$vf.end - el.$kf.start))
+                    |$kf, $vf| $ty { $kf, $vf })$(.with_key_whitespace($key_ws))?, |el: &$ty| el.$kf.len_usize() + el.$vf.len_usize())
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -543,8 +538,8 @@ macro_rules! define_standalone_fns {
             }
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + '_ {
-                $crate::define_standalone_fns!(@filter_pair $off, $max_line, $crate::LineMarkerIter::new(source, $byte, $max as u8, $lb, $sep,
-                    |$var| $ty { $($body)* }), |el: &($ty, $crate::span::Span<$off>)| (el.1.end - el.1.start))
+                $crate::define_standalone_fns!(@filter $max_line, $crate::LineMarkerIter::<_, _, $off>::new_with_offset(source, $byte, $max as u8, $lb, $sep,
+                    |$var| $ty { $($body)* }), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize())
             }
             #[allow(missing_docs)]
             pub fn [<find_context_ $field>]<'s>(
@@ -562,10 +557,11 @@ macro_rules! define_standalone_fns {
                 source: &'s [u8],
                 ctx: &'s $crate::ParseContext<$off>,
             ) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + 's {
+                let source = $crate::span::Span::<$off>::input_prefix(source);
                 let mut _cur = ctx.cursor();
-                $crate::define_standalone_fns!(@filter_pair $off, $max_line, $crate::LineMarkerIter::new(source, $byte, $max as u8, $lb, $sep,
-                    |$var| $ty { $($body)* }), |el: &($ty, $crate::span::Span<$off>)| (el.1.end - el.1.start))
-                    .filter(move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Line($rule)))
+                let matches = $crate::define_standalone_fns!(@filter $max_line, $crate::LineMarkerIter::<_, _, $off>::new_with_offset(source, $byte, $max as u8, $lb, $sep,
+                    |$var| $ty { $($body)* }), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize());
+                ::core::iter::Iterator::filter(matches, move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Line($rule)))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -586,11 +582,11 @@ macro_rules! define_standalone_fns {
             }
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + '_ {
-                $crate::define_standalone_fns!(@filter_pair $off, $max_line, $crate::LineUniformIter::new(
+                $crate::LineUniformIter::<_, _, _, $off>::new_with_offset(
                     source, $min as u32, $lb, $sep,
                     |b| ::core::matches!(b, $($pat)*),
                     |$var| $ty { $($body)* },
-                ), |el: &($ty, $crate::span::Span<$off>)| (el.1.end - el.1.start))
+                )
             }
             #[allow(missing_docs)]
             pub fn [<find_context_ $field>]<'s>(
@@ -608,13 +604,14 @@ macro_rules! define_standalone_fns {
                 source: &'s [u8],
                 ctx: &'s $crate::ParseContext<$off>,
             ) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + 's {
+                let source = $crate::span::Span::<$off>::input_prefix(source);
                 let mut _cur = ctx.cursor();
-                $crate::define_standalone_fns!(@filter_pair $off, $max_line, $crate::LineUniformIter::new(
+                let matches = $crate::LineUniformIter::<_, _, _, $off>::new_with_offset(
                     source, $min as u32, $lb, $sep,
                     |b| ::core::matches!(b, $($pat)*),
                     |$var| $ty { $($body)* },
-                ), |el: &($ty, $crate::span::Span<$off>)| (el.1.end - el.1.start))
-                .filter(move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Line($rule)))
+                );
+                ::core::iter::Iterator::filter(matches, move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Line($rule)))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -635,14 +632,14 @@ macro_rules! define_standalone_fns {
             }
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = $crate::span::Span<$off>> + '_ {
-                $crate::define_standalone_fns!(@filter_span $off, $max_block, $crate::FenceIter::new(
+                $crate::FenceIter::<_, $off>::new_with_offset(
                     source,
                     |b| ::core::matches!(b, $($pat)*),
                     $min as u32,
                     $lb,
                     $sep,
                     $tab,
-                ), |s: &$crate::span::Span<$off>| (s.end - s.start))
+                ).with_content_limit($crate::define_standalone_fns!(@opt_limit $max_block))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -663,7 +660,8 @@ macro_rules! define_standalone_fns {
             }
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = $crate::span::Span<$off>> + '_ {
-                $crate::define_standalone_fns!(@filter_span $off, $max_block, $crate::ContIter::<$maxn>::new(source, $byte, $eol, $sep, $tab), |s: &$crate::span::Span<$off>| (s.end - s.start))
+                $crate::ContIter::<$maxn, $off>::new_with_offset(source, $byte, $eol, $sep, $tab)
+                    .with_content_limit($crate::define_standalone_fns!(@opt_limit $max_block), $lb)
             }
             #[allow(missing_docs)]
             pub fn [<find_context_ $field>]<'s>(
@@ -684,8 +682,9 @@ macro_rules! define_standalone_fns {
                 // Frames come innermost-first, so their starts are not in
                 // order: the cursor steps back to an outer frame's start.
                 let mut _cur = ctx.cursor();
-                $crate::define_standalone_fns!(@filter_span $off, $max_block, $crate::ContIter::<$maxn>::new(source, $byte, $eol, $sep, $tab), |s: &$crate::span::Span<$off>| (s.end - s.start))
-                    .filter(move |s| !_cur.is_covered(s.start as usize))
+                let matches = $crate::ContIter::<$maxn, $off>::new_with_offset(source, $byte, $eol, $sep, $tab)
+                    .with_content_limit($crate::define_standalone_fns!(@opt_limit $max_block), $lb);
+                ::core::iter::Iterator::filter(matches, move |s| !_cur.is_covered(s.start as usize))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -706,11 +705,11 @@ macro_rules! define_standalone_fns {
             }
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + '_ {
-                $crate::define_standalone_fns!(@filter_pair $off, $max_block, $crate::BlockMarkerIter::new(
+                $crate::define_standalone_fns!(@filter $max_block, $crate::BlockMarkerIter::<_, _, _, $off>::new_with_offset(
                     source, $lb, $sep, $tab,
                     |b| ::core::matches!(b, $($pat)*),
                     |$var| $ty { $($body)* },
-                ), |el: &($ty, $crate::span::Span<$off>)| (el.1.end - el.1.start))
+                ), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize())
             }
             #[allow(missing_docs)]
             pub fn [<find_context_ $field>]<'s>(
@@ -728,13 +727,14 @@ macro_rules! define_standalone_fns {
                 source: &'s [u8],
                 ctx: &'s $crate::ParseContext<$off>,
             ) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + 's {
+                let source = $crate::span::Span::<$off>::input_prefix(source);
                 let mut _cur = ctx.cursor();
-                $crate::define_standalone_fns!(@filter_pair $off, $max_block, $crate::BlockMarkerIter::new(
+                let matches = $crate::define_standalone_fns!(@filter $max_block, $crate::BlockMarkerIter::<_, _, _, $off>::new_with_offset(
                     source, $lb, $sep, $tab,
                     |b| ::core::matches!(b, $($pat)*),
                     |$var| $ty { $($body)* },
-                ), |el: &($ty, $crate::span::Span<$off>)| (el.1.end - el.1.start))
-                .filter(move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Block($rule)))
+                ), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize());
+                ::core::iter::Iterator::filter(matches, move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Block($rule)))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }
@@ -755,12 +755,12 @@ macro_rules! define_standalone_fns {
             }
             #[allow(missing_docs)]
             pub fn [<find_ $field _unchecked>](source: &[u8]) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + '_ {
-                $crate::define_standalone_fns!(@filter_pair $off, $max_block, $crate::BlockNumberedIter::new(
+                $crate::define_standalone_fns!(@filter $max_block, $crate::BlockNumberedIter::<_, _, _, _, $off>::new_with_offset(
                     source, $lb, $sep, $tab,
                     |b| ::core::matches!(b, $($dp)*),
                     |b| ::core::matches!(b, $($ep)*),
                     |$nvar, $kvar| $ty { $($body)* },
-                ), |el: &($ty, $crate::span::Span<$off>)| (el.1.end - el.1.start))
+                ), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize())
             }
             #[allow(missing_docs)]
             pub fn [<find_context_ $field>]<'s>(
@@ -778,14 +778,15 @@ macro_rules! define_standalone_fns {
                 source: &'s [u8],
                 ctx: &'s $crate::ParseContext<$off>,
             ) -> impl ::std::iter::Iterator<Item = ($ty, $crate::span::Span<$off>)> + 's {
+                let source = $crate::span::Span::<$off>::input_prefix(source);
                 let mut _cur = ctx.cursor();
-                $crate::define_standalone_fns!(@filter_pair $off, $max_block, $crate::BlockNumberedIter::new(
+                let matches = $crate::define_standalone_fns!(@filter $max_block, $crate::BlockNumberedIter::<_, _, _, _, $off>::new_with_offset(
                     source, $lb, $sep, $tab,
                     |b| ::core::matches!(b, $($dp)*),
                     |b| ::core::matches!(b, $($ep)*),
                     |$nvar, $kvar| $ty { $($body)* },
-                ), |el: &($ty, $crate::span::Span<$off>)| (el.1.end - el.1.start))
-                .filter(move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Block($rule)))
+                ), |el: &($ty, $crate::span::Span<$off>)| el.1.len_usize());
+                ::core::iter::Iterator::filter(matches, move |(_, s)| _cur.admits(source, *s, $crate::RuleIndex::Block($rule)))
             }
         }
         $crate::define_standalone_fns! { @fns sep=$sep eol=$eol lb=$lb tab=$tab esc=$esc maxn=$maxn lim=($max_inline, $max_line, $max_block) check=$check, off=$off ; $($rest)* }

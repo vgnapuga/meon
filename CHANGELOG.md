@@ -7,6 +7,114 @@ This repository is a Cargo workspace of independently published crates —
 `meon`, `meon-macros`, `meon-md`, and `meon-json` — each versioned on its own;
 every entry below is labelled with the crate(s) it applies to.
 
+## [1.0.3] - 2026-12-07
+
+### Added
+
+- **`meon`, `meon-macros`** — `key_value` accepts
+  `allow_key_whitespace = true` to trim ASCII space, tab, CR and LF before
+  the equality byte within the current key segment.
+
+### Fixed
+
+- **`meon`** — full parses, standalone finders and context builders stop at
+  the prefix addressable by the selected offset type. Checked methods apply
+  `max_input_bytes` to the original input length. Parsed content continues
+  to borrow the entire source.
+- **`meon`** — standalone finders use the grammar's offset type for emitted
+  spans and stored frame and matching-index offsets. The default `u32`
+  constructors remain available.
+- **`meon-json`** — quoted member keys keep their quotes and exclude
+  whitespace before the colon, including line breaks within the same
+  inline run. Leading spaces after the colon are skipped, and tabs remain
+  in the raw value.
+- **`meon`** — span caps count content bytes. `chained` and `key_value`
+  add the lengths of their two components. Line markers, fence lines and
+  recognised continuation prefixes are excluded where they delimit
+  content. A marker-only `line_simple` has zero content bytes. A plain
+  paragraph over the block cap omits its block span and still scans inline.
+  Context rescans include the final line of an unclosed fence at EOF.
+- **`meon`** — SWAR search returns the first matching byte in source order
+  on big-endian targets, including when a borrow produces an extra set bit
+  in the match mask.
+- **`meon`, `meon-macros`** — multiple `define_parser!` invocations can
+  share a module. Each grammar has its own state type and private reparse
+  method. Generated paths handle renamed dependencies and local names
+  that shadow standard items.
+
+### Performance
+
+- **`meon`** — capped continuation blocks accumulate prefix lengths as
+  lines are read. Closing a frame computes its content length in constant
+  time without rescanning the block.
+- **`meon`** — `context()` writes opaque ranges directly to the result
+  vector. It measures content only for constructs with an active cap and
+  scans the interior of over-limit matches as it encounters them.
+
+### Documentation and CI
+
+- **`meon`, `meon-macros`, `meon-md`, `meon-json`** — the README files,
+  architecture guide and rustdoc describe the offset boundary, content
+  caps, finder behaviour and macro expansion.
+- **Workspace** — the Nix dev shell and nightly CI use the
+  `nightly-2026-05-22` pin in `rust-toolchain.nightly.toml`. The MSRV job
+  continues to check Rust `1.86.0`.
+
+### Benchmarks
+
+Median full-parse throughput from the Markdown and JSON comparison runs,
+`small → big` within each build:
+
+| Corpus                     | Stable                       | Nightly + AVX2                 |
+|----------------------------|------------------------------|--------------------------------|
+| Markdown `plain`           | 2.8531 → 2.7599 GiB/s        | 4.5132 → 4.2665 GiB/s           |
+| Markdown `hot`             | 990.79 → 995.80 MiB/s        | 1.1462 → 1.1191 GiB/s           |
+| Markdown `heavy`           | 811.59 → 821.19 MiB/s        | 916.40 → 899.76 MiB/s           |
+| JSON `numbers`, structural | 853.44 → 905.73 MiB/s        | 911.71 → 1012.5 MiB/s           |
+| JSON `objects`, structural | 397.45 → 300.17 MiB/s        | 421.21 → 310.06 MiB/s           |
+| JSON `nested`, structural  | 259.74 → 202.84 MiB/s        | 256.43 → 206.08 MiB/s           |
+
+On the large JSON `nested` corpus, parsing with scalar typing reaches
+159.97 MiB/s on stable and 162.19 MiB/s with nightly + AVX2. On the small
+stable corpora, Markdown `find_links` reaches 5.8253 GiB/s on `heavy`,
+and JSON `find_objects` reaches 1.4868 GiB/s on `nested`.
+
+Median context throughput on the large corpora:
+
+| Corpus and operation                         | Stable       | Nightly + AVX2 |
+|----------------------------------------------|--------------|-----------------|
+| Markdown `heavy`, `context()`                 | 1.8556 GiB/s | 2.1742 GiB/s    |
+| Markdown `heavy`, `find_context_bolds_cold`   | 1.0708 GiB/s | 1.2557 GiB/s    |
+| JSON `nested`, `context()`                    | 484.41 MiB/s | 588.10 MiB/s    |
+| JSON `nested`, `find_context_objects_cold`    | 350.20 MiB/s | 401.03 MiB/s    |
+
+The cold scenarios include building the context and running the finder.
+
+#### Markdown hardware counters
+
+`perf stat` collected user-space counters for the full `meon-md_parse`
+benchmark on an AMD Ryzen 5 5625U (Zen 3), running NixOS 26.11 with
+Rust 1.86.0. Each scenario was repeated 10 times with `--profile-time 10`.
+The table gives `small → big` for each corpus.
+
+| Corpus  | Instructions per cycle | Branch miss rate | Cache miss rate |
+|---------|------------------------|------------------|-----------------|
+| `plain` | 5.24 → 4.63            | 0.08% → 0.05%    | 1.53% → 1.64%   |
+| `hot`   | 4.51 → 3.86            | 0.08% → 0.09%    | 4.43% → 2.45%   |
+| `heavy` | 3.99 → 3.60            | 0.11% → 0.11%    | 7.38% → 2.34%   |
+
+### Testing
+
+- **Fuzzing** — the `v1.0.3` `parse_text` campaign ran about 265 million
+  executions on `nightly-2026-05-22` at about 6,000 executions per second.
+  The campaign log records `cov: 4966`, `ft: 30973`, a corpus of
+  7,238 inputs totalling 1,558 KB and RSS of 922 MB. The corresponding
+  `v1.0.0` counters were `cov: 5115` and `ft: 31657`.
+- **`meon`, `meon-macros`, `meon-json`** — regression coverage includes
+  offset boundaries, content caps, key whitespace, macro hygiene and
+  first-match SWAR search. The SWAR regression was reproduced and checked
+  on big-endian PowerPC64 under QEMU.
+
 ## [1.0.2] - 2026.11.21
 
 ### Changed

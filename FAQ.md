@@ -30,8 +30,10 @@ that type = the whole vector.
 
 ## Is the sequence lost?
 
-No. Every type except `key_value` writes its spans sequentially. The sequence
-is restored by merging the vectors and sorting them.
+Each result carries its byte offsets. To recover source order across
+fields, combine the results and sort by start offset. Some fields are
+emitted in close order. For example, an inner `cont` frame can be emitted
+before its enclosing frame.
 
 ## Is nesting lost?
 

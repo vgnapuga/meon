@@ -22,9 +22,10 @@
 //! - `strings` — one span per `"..."` run (the unescaped content lives between
 //!   the quotes; the raw span includes them).
 //! - `members` — one `Member { key, value }` per `key: value` pair. `key` is
-//!   the raw key span (quotes included for a quoted key); `value` is the raw
-//!   value span (brackets/quotes included when the value is a container or
-//!   string).
+//!   the raw key span, including quotes and excluding whitespace immediately
+//!   before `:` within the key's inline run. The value starts after any
+//!   consecutive spaces that follow `:`. Its span includes the delimiters
+//!   of a string or container value.
 //! - `scalars` — top-level fallback: bare text outside any container.
 //!
 //! ## Scalar typing is a *post-pass*, not part of the engine
@@ -59,12 +60,16 @@
 //! The grammar sets `max_nest = 64` in its `limits` section. The three span
 //! caps — `max_inline_span`, `max_line_span` and `max_block_span` — are `0`,
 //! which the engine treats as absent, so no span is dropped for its length.
+//! The grammar uses `u32` offsets and omits the input length check. The
+//! parser, context and finders scan at most the first `u32::MAX` bytes.
 
 use meon::define_parser;
 
 /// One `"key": value` pair. Both fields are raw source spans; recover typed or
 /// unescaped content by interval containment against the other fields.
 pub struct Member {
+    /// The key span. Quoted keys include both quotes and end before any
+    /// whitespace separating the key from the colon.
     pub key: meon::span::Span,
     pub value: meon::span::Span,
 }
@@ -103,9 +108,10 @@ define_parser!(Json {
                 1 => arrays [32],
             }
             key_value: Member {
-                eq        = b':';
-                allow_sep = true;
-                end       = b',';
+                eq                   = b':';
+                allow_sep            = true;
+                allow_key_whitespace = true;
+                end                  = b',';
                 key   => key,
                 value => value,
             } => members [16]

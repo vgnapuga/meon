@@ -56,9 +56,9 @@ native speed.
 
 | Corpus  | `meon-md`                    | `pulldown-cmark`        | `comrak`                |
 |---------|------------------------------|-------------------------|-------------------------|
-| `plain` | 3.07 -> 2.96 GiB/s (**-4%**) | 880 -> 536 MiB/s (-39%) | 260 -> 119 MiB/s (-54%) |
-| `hot`   | 981 -> 976 MiB/s (**-1%**)   | 159 -> 86 MiB/s (-46%)  | 43 -> 23 MiB/s (-47%)   |
-| `heavy` | 806 -> 808 MiB/s (**0%**)    | 115 -> 70 MiB/s (-39%)  | 32 -> 19 MiB/s (-41%)   |
+| `plain` | 2.85 -> 2.76 GiB/s (**-3%**) | 893 -> 547 MiB/s (-39%) | 326 -> 161 MiB/s (-51%) |
+| `hot`   | 991 -> 996 MiB/s (**+1%**)   | 138 -> 90 MiB/s (-35%)  | 63 -> 31 MiB/s (-50%)   |
+| `heavy` | 812 -> 821 MiB/s (**+1%**)   | 115 -> 69 MiB/s (-41%)  | 48 -> 26 MiB/s (-45%)   |
 
 Single-kind extraction on the same big corpora runs at `memchr` speed over
 that kind's markers: `find_headings` at 7-17 GiB/s on `hot` / `heavy`,
@@ -252,22 +252,21 @@ vtable, no grammar interpreter.
 
 ### Limits
 
-`limits { ... }` is optional. `offset` selects the span offset type (`u8`, `u16`, `u32`, `u64`, default `u32`). `max_nest` sets the shared nesting cap;
-`max_inline_span`, `max_line_span` and `max_block_span` cap the length of an
-emitted span in bytes, measured on the clean span without delimiters. `0` and
-the offset type's maximum mean absent: no check and no fallback code is
-generated for that cap. A value above the offset maximum is a compile error.
+`limits { ... }` is optional. `offset` selects `u8`, `u16`, `u32` or `u64`
+(default `u32`). `max_nest` sets the shared nesting cap. The three
+`max_*_span` limits count content bytes, excluding the matching rule's
+delimiters and skipped separators. `0` and the offset type's maximum
+disable a span cap.
 
-When a span exceeds its cap it is not emitted: transparent inline elements
-keep their inner spans and text, opaque inline elements are reparsed inside,
-line and block items go to `blocks { fallback => ... }`, and an over-long
-fence is reparsed as paragraph runs.
+`max_input_bytes` checks the original input length in raw bytes before
+allocating parser state. `0` and the offset type's maximum select that
+maximum. Leaving the key out or writing `_` disables the input check.
+`_unchecked` methods skip the input check. Every method scans at most the
+prefix addressable by the offset type, and parsed content borrows the
+original source in full.
 
-`max_input_bytes` caps the source length. `0` and the offset type's maximum
-mean that maximum; the checked methods reject input over it. `_` or an absent
-key means no check, and the parser reads only the prefix that fits. The check runs before any parser state is
-allocated. The checked methods return `Result<_, InputBytesTooLarge>`; the
-`_unchecked` variants skip the check and keep the old behaviour.
+See the [grammar reference](meon/README.md#grammar-syntax) for the length of each
+rule's content and the behavior when it exceeds a cap.
 
 ---
 

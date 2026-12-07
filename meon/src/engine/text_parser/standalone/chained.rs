@@ -5,10 +5,37 @@
 use super::common::*;
 use super::context::ChainSpec;
 
+/// Sum of the byte lengths of the two chain components' content spans.
+#[doc(hidden)]
+#[inline]
+pub fn chain_content_len(
+    first_start: usize,
+    first_end: usize,
+    second_start: usize,
+    second_end: usize,
+) -> usize {
+    (first_end - first_start) + (second_end - second_start)
+}
+
+/// Whether the byte before the opener is an unescaped prefix in the run.
+#[doc(hidden)]
+#[inline]
+pub fn has_chain_prefix(src: &[u8], open: usize, floor: usize, prefix: u8, escape: u8) -> bool {
+    open > floor
+        && src[open - 1] == prefix
+        && src[floor..open - 1]
+            .iter()
+            .rev()
+            .take_while(|&&b| b == escape)
+            .count()
+            % 2
+            == 0
+}
+
 /// Search state of one opaque `chained` rule. Used by generated parser code.
 #[doc(hidden)]
-#[derive(Debug, Clone, Default)]
-pub struct ChainMemo {
+#[derive(Debug, Clone)]
+pub struct ChainMemo<O = u32> {
     /// No first close in `[start, stop)`, for an unbalanced component.
     first_dead: Option<(usize, usize)>,
     /// The first close in `[start, close]`, after which the chain failed.
@@ -26,10 +53,25 @@ pub struct ChainMemo {
     end: usize,
     /// One interleaved plane per balanced component. Allocated only after
     /// a failed chain: ordinary successful searches need no index.
-    closes: Vec<u32>,
+    closes: Vec<O>,
 }
 
-impl ChainMemo {
+impl<O> Default for ChainMemo<O> {
+    fn default() -> Self {
+        Self {
+            first_dead: None,
+            first_found: None,
+            second_dead: None,
+            second_last: None,
+            escape_run: (0, 0),
+            base: 0,
+            end: 0,
+            closes: Vec::new(),
+        }
+    }
+}
+
+impl<O: SpanIndex> ChainMemo<O> {
     fn indexed(&self, p: usize) -> bool {
         self.base <= p && p < self.end
     }
@@ -46,11 +88,11 @@ impl ChainMemo {
     ) -> Result<usize, usize> {
         if let Some(plane) = plane {
             if self.indexed(from - 1) {
-                let at = self.closes[(from - 1 - self.base) * planes + plane];
+                let at = self.closes[(from - 1 - self.base) * planes + plane].to_usize();
                 return if at == 0 {
                     Err(self.end)
                 } else {
-                    Ok(self.base + at as usize)
+                    Ok(self.base + at)
                 };
             }
         }
@@ -109,7 +151,10 @@ impl ChainMemo {
         self.closes.clear();
         let len = (stop - p) * planes;
         self.closes.reserve_exact(len);
-        self.closes.resize(len, 0);
+        let zero = O::from_usize(0);
+        let open_tag = O::from_usize(O::MAX);
+        let close_tag = O::from_usize(O::MAX - 1);
+        self.closes.resize(len, zero);
         self.base = p;
         self.end = stop;
         let mut plane = 0;
@@ -125,11 +170,8 @@ impl ChainMemo {
             loop {
                 match scan(j, stop, open, close, true) {
                     Ok(q) => {
-                        self.closes[(q - p) * planes + plane] = if src[q] == open {
-                            u32::MAX
-                        } else {
-                            u32::MAX - 1
-                        };
+                        self.closes[(q - p) * planes + plane] =
+                            if src[q] == open { open_tag } else { close_tag };
                         j = q + 1;
                     }
                     Err(end) => {
@@ -138,15 +180,17 @@ impl ChainMemo {
                     }
                 }
             }
-            let mut top = 0u32;
+            // Tags are read only in cells the reverse pass has not visited.
+            // Processed cells may contain actual offsets with the same values.
+            let mut top = zero;
             for q in (p..stop).rev() {
                 let i = (q - p) * planes + plane;
                 let kind = self.closes[i];
                 self.closes[i] = top;
-                if kind == u32::MAX - 1 {
-                    top = (q - p) as u32;
-                } else if kind == u32::MAX && top != 0 {
-                    top = self.closes[top as usize * planes + plane];
+                if kind == close_tag {
+                    top = O::from_usize(q - p);
+                } else if kind == open_tag && top != zero {
+                    top = self.closes[top.to_usize() * planes + plane];
                 }
             }
             plane += 1;
@@ -162,12 +206,12 @@ impl ChainMemo {
 /// code, standalone iterators and the context builder.
 #[doc(hidden)]
 #[inline]
-pub fn chain_match_by(
+pub fn chain_match_by<O: SpanIndex>(
     src: &[u8],
     from: usize,
     spec: &ChainSpec,
     escape: (u8, usize),
-    memo: &mut ChainMemo,
+    memo: &mut ChainMemo<O>,
     mut scan: impl FnMut(usize, usize, u8, u8, bool) -> Result<usize, usize>,
 ) -> Option<(usize, usize)> {
     let (byte, floor) = escape;
@@ -203,11 +247,11 @@ pub fn chain_match_by(
 }
 
 #[inline]
-fn chain_match_cached(
+fn chain_match_cached<O: SpanIndex>(
     src: &[u8],
     from: usize,
     spec: &ChainSpec,
-    memo: &mut ChainMemo,
+    memo: &mut ChainMemo<O>,
     mut scan: impl FnMut(usize, usize, u8, u8, bool) -> Result<usize, usize>,
 ) -> Option<(usize, usize)> {
     let planes = spec.first_balanced as usize + spec.second_balanced as usize;
@@ -292,14 +336,14 @@ fn chain_match_cached(
 /// The two closes of an opaque chain, bounded by paragraphs and the line
 /// reader's continuation policy.
 #[inline]
-pub(crate) fn chain_match(
+pub(crate) fn chain_match<O: SpanIndex>(
     src: &[u8],
     from: usize,
     spec: &ChainSpec,
     escape: u8,
     breaks: LineBreaks,
     mut enter_line: impl FnMut(usize) -> Option<usize>,
-    memo: &mut ChainMemo,
+    memo: &mut ChainMemo<O>,
 ) -> Option<(usize, usize)> {
     chain_match_by(
         src,
@@ -335,18 +379,18 @@ pub(crate) fn chain_match(
 /// in its second component. `depth` counts the levels a `balanced` component
 /// has nested.
 #[derive(Debug, Clone, Copy)]
-enum Phase {
+enum Phase<O> {
     Idle,
     First {
         prefix: bool,
-        start: usize,
-        depth: u32,
+        start: O,
+        depth: usize,
     },
     Second {
         prefix: bool,
-        first: (usize, usize),
-        start: usize,
-        depth: u32,
+        first: Span<O>,
+        start: O,
+        depth: usize,
     },
 }
 
@@ -387,7 +431,7 @@ enum Phase {
 /// balanced searches take constant time, including when nested first
 /// components move the second start backwards. Successful chains before the
 /// failure consume disjoint ranges, so search work stays linear per rule.
-/// The index uses one reusable buffer of four bytes per indexed byte per
+/// The index uses one offset-sized cell per indexed byte per
 /// balanced component; its cells also serve as the working stack. Ordinary
 /// successful chains and fully unbalanced rules allocate no search buffer.
 ///
@@ -405,10 +449,9 @@ where
     escape: u8,
     make: F,
     pos: usize,
-    memo: ChainMemo,
-    phase: Phase,
+    memo: ChainMemo<O>,
+    phase: Phase<O>,
     _t: std::marker::PhantomData<T>,
-    _o: std::marker::PhantomData<O>,
 }
 
 impl<'a, O: crate::span::SpanIndex, T, F> ChainedIter<'a, O, T, F>
@@ -442,7 +485,7 @@ where
         make: F,
     ) -> Self {
         Self {
-            src,
+            src: Span::<O>::input_prefix(src),
             spec,
             prefix,
             transparent,
@@ -453,16 +496,13 @@ where
             memo: ChainMemo::default(),
             phase: Phase::Idle,
             _t: std::marker::PhantomData,
-            _o: std::marker::PhantomData,
         }
     }
 
     /// Does an unescaped prefix byte stand right before the opener at `open`?
     #[inline]
     fn prefixed(&self, open: usize) -> bool {
-        open > 0
-            && self.src[open - 1] == self.prefix
-            && count_escape(self.src, open - 1, self.escape) % 2 == 0
+        has_chain_prefix(self.src, open, 0, self.prefix, self.escape)
     }
 
     /// The end of the run of `src[p]` that starts at `p`.
@@ -550,13 +590,13 @@ where
                 continue;
             }
             let e = self.run_end(q);
-            let count = (e - q) as u32;
+            let count = e - q;
             self.pos = e;
             match self.phase {
                 Phase::Idle => {
                     self.phase = Phase::First {
                         prefix: self.prefixed(e - 1),
-                        start: e,
+                        start: O::from_usize(e),
                         depth: 0,
                     };
                 }
@@ -579,13 +619,13 @@ where
                         };
                     } else {
                         // The rest of the close run is read again.
-                        let ct = q + depth as usize;
+                        let ct = q + depth;
                         let next = ct + 1;
                         if next < len && src[next] == uo {
                             self.phase = Phase::Second {
                                 prefix,
-                                first: (start, ct),
-                                start: next + 1,
+                                first: Span::<O>::from_parts(start, O::from_usize(ct)),
+                                start: O::from_usize(next + 1),
                                 depth: 0,
                             };
                             self.pos = next + 1;
@@ -616,13 +656,13 @@ where
                             depth: depth - count,
                         };
                     } else {
-                        let cu = q + depth as usize;
+                        let cu = q + depth;
                         self.phase = Phase::Idle;
                         self.pos = cu + 1;
                         return Some((self.make)(
                             prefix,
-                            Span::<O>::from_usize(first.0, first.1),
-                            Span::<O>::from_usize(start, cu),
+                            first,
+                            Span::<O>::from_parts(start, O::from_usize(cu)),
                         ));
                     }
                 }
@@ -649,6 +689,32 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn balanced_close_index_keeps_offsets_at_u8_boundary() {
+        let mut src = vec![b'['; 1];
+        src.resize(249, b'x');
+        src.extend_from_slice(b"[a](b)");
+        let spec = ChainSpec {
+            first: (b'[', b']'),
+            first_balanced: true,
+            second: (b'(', b')'),
+            second_balanced: true,
+        };
+        let mut iter =
+            ChainedIter::<u8, _, _>::new(&src, spec, b'!', false, b'\n', b'\\', |_, text, url| {
+                (text, url)
+            });
+        assert_eq!(
+            iter.next(),
+            Some((
+                Span::<u8>::from_parts(250, 251),
+                Span::<u8>::from_parts(253, 254)
+            )),
+        );
+        assert_eq!(iter.memo.closes.len(), 2 * src.len());
+        assert_eq!(iter.next(), None);
+    }
 
     const LINK: ChainSpec = ChainSpec {
         first: (b'[', b']'),
@@ -1354,7 +1420,7 @@ mod tests {
     }
 
     fn assert_cached_matches(src: &[u8], spec: &ChainSpec) {
-        let mut memo = ChainMemo::default();
+        let mut memo = ChainMemo::<u32>::default();
         let mut work = 0;
         for p in 0..src.len() {
             if src[p] != spec.first.0 {
@@ -1490,7 +1556,7 @@ mod tests {
             chunk.copy_from_slice(b"[a ");
         }
         src[N * 3..].copy_from_slice(b"]\n\nxxxx");
-        let mut memo = ChainMemo::default();
+        let mut memo = ChainMemo::<u32>::default();
         for p in (0..N * 3).step_by(3) {
             assert_eq!(
                 chain_match(&src, p + 1, &spec, b'\\', b'\n'.into(), Some, &mut memo),

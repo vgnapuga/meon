@@ -196,11 +196,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Read nightly toolchain
+        id: nightly-toolchain
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import tomllib
+
+          with open("rust-toolchain.nightly.toml", "rb") as config:
+              toolchain = tomllib.load(config)["toolchain"]
+
+          print(f"channel={toolchain['channel']}")
+          print(f"components={','.join(toolchain['components'])}")
+          PY
+
       - name: Install nightly toolchain
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: nightly-2026-05-22
-          components: rustfmt, clippy
+          toolchain: ${{ steps.nightly-toolchain.outputs.channel }}
+          components: ${{ steps.nightly-toolchain.outputs.components }}
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2

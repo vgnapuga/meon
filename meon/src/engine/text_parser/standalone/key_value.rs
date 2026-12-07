@@ -1,6 +1,35 @@
 //! [`KvIter`] — key-value pair standalone iterator.
 
 use super::common::*;
+
+/// Trim the bytes allowed between the key and its equality byte.
+#[doc(hidden)]
+#[inline]
+pub fn trim_key_end(
+    src: &[u8],
+    floor: usize,
+    mut end: usize,
+    sep: u8,
+    allow_sep: bool,
+    allow_key_whitespace: bool,
+) -> usize {
+    if !allow_sep && !allow_key_whitespace {
+        return end;
+    }
+
+    while end > floor {
+        let byte = src[end - 1];
+        if (allow_sep && byte == sep)
+            || (allow_key_whitespace && matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+        {
+            end -= 1;
+        } else {
+            break;
+        }
+    }
+    end
+}
+
 /// Iterator over `key = value` pairs in a byte slice.
 ///
 /// It reads the rule the way the full parse does with no other rule's
@@ -14,6 +43,8 @@ use super::common::*;
 ///   that closed the previous value. With `allow_sep` the `sep` bytes before
 ///   `eq` are trimmed from the key, and those after it skipped before the
 ///   value.
+/// - With `allow_key_whitespace`, space, tab, CR and LF before `eq` are
+///   also trimmed.
 /// - The value ends at the first unescaped `end_byte` after its start, or
 ///   where its paragraph ends: a blank line (see [`LineBreaks`]) or the end
 ///   of input, a trailing line end excluded. A single `eol` is value
@@ -37,6 +68,7 @@ where
     eq: u8,
     end_byte: u8,
     allow_sep: bool,
+    allow_key_whitespace: bool,
     breaks: LineBreaks,
     sep: u8,
     tab: u8,
@@ -85,11 +117,13 @@ where
         max_nest: usize,
         make: F,
     ) -> Self {
+        let src = Span::<O>::input_prefix(src);
         Self {
             src,
             eq,
             end_byte,
             allow_sep,
+            allow_key_whitespace: false,
             breaks: breaks.into(),
             sep,
             tab,
@@ -101,6 +135,13 @@ where
             _t: std::marker::PhantomData,
             _o: std::marker::PhantomData,
         }
+    }
+
+    /// Set whether to trim space, tab, CR and LF before the equality byte.
+    #[inline]
+    pub fn with_key_whitespace(mut self, allow: bool) -> Self {
+        self.allow_key_whitespace = allow;
+        self
     }
 
     /// Where the value starting at `from` ends, and where the next key
@@ -162,12 +203,14 @@ where
             }
 
             let floor = self.floor;
-            let mut key_end = eq_pos;
-            if self.allow_sep {
-                while key_end > floor && src[key_end - 1] == self.sep {
-                    key_end -= 1;
-                }
-            }
+            let key_end = trim_key_end(
+                src,
+                floor,
+                eq_pos,
+                self.sep,
+                self.allow_sep,
+                self.allow_key_whitespace,
+            );
             let mut ks = key_end;
             while ks > floor
                 && src[ks - 1] != self.sep

@@ -16,6 +16,7 @@
 //! All functions operate on raw byte slices.
 
 pub use crate::span::Span;
+pub(crate) use crate::span::SpanIndex;
 
 use super::context::ByteSet;
 

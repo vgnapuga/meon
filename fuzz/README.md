@@ -155,16 +155,20 @@ the engine panic or read out of bounds."
 - A **nightly** toolchain (libFuzzer needs the sanitizer runtime).
 - `cargo-fuzz`.
 
-Both are provided by the dev shell:
+The dev shell provides both and reads the pinned nightly from
+`rust-toolchain.nightly.toml`.
 
 ```sh
 nix develop
 ```
 
-Outside Nix:
+Outside Nix, run these commands from the repository root with Python 3.11
+or newer. `RUSTUP_TOOLCHAIN` selects the pinned nightly for this shell.
 
 ```sh
-rustup toolchain install nightly
+RUSTUP_TOOLCHAIN=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.nightly.toml", "rb"))["toolchain"]["channel"])')
+export RUSTUP_TOOLCHAIN
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
 cargo install cargo-fuzz
 ```
 
@@ -220,6 +224,7 @@ cargo fuzz run parse_text fuzz/corpus/parse_text -- -runs=0
 | v0.6.0          | 2026-10-02 | nightly-2026-05-22 | ~200M      | 4497 | 28312 | 7282/1793Kb | ~6k    | 638Mb |
 | v0.7.0          | 2026-11-17 | nightly-2026-05-22 | ~30M       | 4980 | 30787 | 6775/2134Kb | ~5k    | 639Mb |
 | v1.0.0          | 2026-11-20 | nightly-2026-05-22 | ~220M      | 5115 | 31657 | 7175/1728Kb | ~6k    | 808Mb |
+| v1.0.3          | 2026-12-07 | nightly-2026-05-22 | ~265M      | 4966 | 30973 | 7238/1558Kb | ~6k    | 922Mb |
 
 **Coverage saturation** at `cov: 3529 ft: 22591 corp: 6641/1610Kb` means
 libFuzzer exhausted reachable branches on random inputs without seeds. Adding

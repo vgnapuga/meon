@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use proc_macro2::{Ident, TokenStream as TS2};
 use quote::quote;
 
-use crate::model::{CF, StandaloneRule, append_ident, crate_path, standalone_field};
+use crate::model::{CF, StandaloneRule, append_ident, standalone_field};
 
 /// Emit `impl<'a> Name<'a> { ... }` with all accessor methods.
 pub(crate) fn build_content_methods(
@@ -15,12 +15,9 @@ pub(crate) fn build_content_methods(
     off: &TS2,
     cf: &CF,
     sep: &impl quote::ToTokens,
-    _eol: &impl quote::ToTokens,
     tab: &impl quote::ToTokens,
-    _esc: &impl quote::ToTokens,
+    mc: &TS2,
 ) -> TS2 {
-    let mc = crate_path();
-
     // Returns `None` on invalid UTF-8 instead of panicking. Panicking inside a
     // library on user-controlled input is unsound: callers that build spans from
     // outside sources (or hit a parser bug) would get an unrecoverable crash.
@@ -53,7 +50,7 @@ pub(crate) fn build_content_methods(
             quote! {
                 pub fn #clean(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |s| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |s| {
                         &source[s.start as usize..s.end as usize]
                     })
                 }
@@ -62,9 +59,9 @@ pub(crate) fn build_content_methods(
                 /// the very beginning of the buffer never underflows.
                 pub fn #raw(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |s| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |s| {
                         let start = (s.start as usize).saturating_sub(#count as usize);
-                        let end   = (s.end as usize + #count as usize).min(source.len());
+                        let end   = ::core::cmp::min(s.end as usize + #count as usize, source.len());
                         &source[start..end]
                     })
                 }
@@ -77,15 +74,15 @@ pub(crate) fn build_content_methods(
             quote! {
                 pub fn #clean(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |s| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |s| {
                         &source[s.start as usize..s.end as usize]
                     })
                 }
                 pub fn #raw(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |s| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |s| {
                         let start = (s.start as usize).saturating_sub(#count as usize);
-                        let end   = (s.end as usize + 1).min(source.len());
+                        let end   = ::core::cmp::min(s.end as usize + 1, source.len());
                         &source[start..end]
                     })
                 }
@@ -100,21 +97,21 @@ pub(crate) fn build_content_methods(
             quote! {
                 pub fn #clean(&self) -> impl ::std::iter::Iterator<Item = (&[u8], &[u8])> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |el| (
+                    ::core::iter::Iterator::map(self.#field.iter(), move |el| (
                         &source[el.#ff.start as usize..el.#ff.end as usize],
                         &source[el.#sf.start as usize..el.#sf.end as usize],
                     ))
                 }
                 pub fn #raw(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |el| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |el| {
                         // Subtract open-bracket (1) and optional prefix flag (0 or 1).
                         // saturating_sub prevents underflow when the match sits at offset 0.
                         let prefix_len = el.#pf as usize;
                         let start = (el.#ff.start as usize)
                             .saturating_sub(1)
                             .saturating_sub(prefix_len);
-                        let end = (el.#sf.end as usize + 1).min(source.len());
+                        let end = ::core::cmp::min(el.#sf.end as usize + 1, source.len());
                         &source[start..end]
                     })
                 }
@@ -127,14 +124,14 @@ pub(crate) fn build_content_methods(
             quote! {
                 pub fn #clean(&self) -> impl ::std::iter::Iterator<Item = (&[u8], &[u8])> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |el| (
+                    ::core::iter::Iterator::map(self.#field.iter(), move |el| (
                         &source[el.#kf.start as usize..el.#kf.end as usize],
                         &source[el.#vf.start as usize..el.#vf.end as usize],
                     ))
                 }
                 pub fn #raw(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |el| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |el| {
                         &source[el.#kf.start as usize..el.#vf.end as usize]
                     })
                 }
@@ -147,13 +144,13 @@ pub(crate) fn build_content_methods(
             quote! {
                 pub fn #clean(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |(_, s)| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |(_, s)| {
                         &source[s.start as usize..s.end as usize]
                     })
                 }
                 pub fn #raw(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |(_, s)| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |(_, s)| {
                         let mut start = s.start as usize;
                         if start > 0 && source[start - 1] == #sep {
                             start -= 1;
@@ -173,13 +170,13 @@ pub(crate) fn build_content_methods(
             quote! {
                 pub fn #clean(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |(_, s)| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |(_, s)| {
                         &source[s.start as usize..s.end as usize]
                     })
                 }
                 pub fn #raw(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |(_, s)| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |(_, s)| {
                         &source[s.start as usize..s.end as usize]
                     })
                 }
@@ -192,13 +189,13 @@ pub(crate) fn build_content_methods(
             quote! {
                 pub fn #clean(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |s| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |s| {
                         &source[s.start as usize..s.end as usize]
                     })
                 }
                 pub fn #raw(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |s| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |s| {
                         &source[s.start as usize..s.end as usize]
                     })
                 }
@@ -211,13 +208,13 @@ pub(crate) fn build_content_methods(
             quote! {
                 pub fn #clean(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |s| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |s| {
                         &source[s.start as usize..s.end as usize]
                     })
                 }
                 pub fn #raw(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |s| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |s| {
                         &source[s.start as usize..s.end as usize]
                     })
                 }
@@ -230,7 +227,7 @@ pub(crate) fn build_content_methods(
             quote! {
                 pub fn #clean(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |(_, s)| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |(_, s)| {
                         &source[s.start as usize..s.end as usize]
                     })
                 }
@@ -238,7 +235,7 @@ pub(crate) fn build_content_methods(
                 /// `saturating_sub(2)` prevents underflow on pathological spans.
                 pub fn #raw(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |(_, s)| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |(_, s)| {
                         let start = (s.start as usize).saturating_sub(2);
                         &source[start..s.end as usize]
                     })
@@ -252,7 +249,7 @@ pub(crate) fn build_content_methods(
             quote! {
                 pub fn #clean(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |(_, s)| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |(_, s)| {
                         &source[s.start as usize..s.end as usize]
                     })
                 }
@@ -260,7 +257,7 @@ pub(crate) fn build_content_methods(
                 /// pattern, its terminator, separator and content.
                 pub fn #raw(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#field.iter().map(move |(_, s)| {
+                    ::core::iter::Iterator::map(self.#field.iter(), move |(_, s)| {
                         let mut start = s.start as usize;
                         if start > 0
                             && (source[start - 1] == #sep || source[start - 1] == #tab)
@@ -270,7 +267,7 @@ pub(crate) fn build_content_methods(
                         if start > 0 {
                             start -= 1;
                         }
-                        while start > 0 && matches!(source[start - 1], #digits) {
+                        while start > 0 && ::core::matches!(source[start - 1], #digits) {
                             start -= 1;
                         }
                         &source[start..s.end as usize]
@@ -290,7 +287,7 @@ pub(crate) fn build_content_methods(
             quote! {
                 pub fn #clean(&self) -> impl ::std::iter::Iterator<Item = &[u8]> + '_ {
                     let source = self.source;
-                    self.#f.iter().map(move |s| &source[s.start as usize..s.end as usize])
+                    ::core::iter::Iterator::map(self.#f.iter(), move |s| &source[s.start as usize..s.end as usize])
                 }
             }
         });

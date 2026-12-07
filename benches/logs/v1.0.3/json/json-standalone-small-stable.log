@@ -1,0 +1,279 @@
+   Compiling benches v0.0.0 (/home/onenull/projects/rust/meon/benches)
+    Finished `bench` profile [optimized + debuginfo] target(s) in 1.70s
+     Running benches/meon-json_standalone.rs (target/release/deps/meon_json_standalone-f84995d7f9c7af85)
+┌─ corpus: numbers
+│  size:            1.90 MiB  (1989441 bytes)
+│  structural:         1     (0.0 per KiB)
+│
+│      objects:         0      arrays:         1     strings:         0
+│      members:         0     scalars:         0       loose:         1
+│  typed: nums:    150000       trues:     50000      falses:     50000     nulls:     50000
+└─
+│  full-vs-standalone counts:
+    find_objects   full=        0  standalone=        0
+Benchmarking json-standalone/numbers/find_objects
+Benchmarking json-standalone/numbers/find_objects: Warming up for 3.0000 s
+Benchmarking json-standalone/numbers/find_objects: Collecting 20 samples in estimated 10.002 s (479k iterations)
+Benchmarking json-standalone/numbers/find_objects: Analyzing
+json-standalone/numbers/find_objects
+                        time:   [21.116 µs 21.168 µs 21.216 µs]
+                        thrpt:  [87.332 GiB/s 87.528 GiB/s 87.745 GiB/s]
+    find_arrays    full=        1  standalone=        1
+Benchmarking json-standalone/numbers/find_arrays
+Benchmarking json-standalone/numbers/find_arrays: Warming up for 3.0000 s
+Benchmarking json-standalone/numbers/find_arrays: Collecting 20 samples in estimated 10.006 s (224k iterations)
+Benchmarking json-standalone/numbers/find_arrays: Analyzing
+json-standalone/numbers/find_arrays
+                        time:   [44.770 µs 45.917 µs 47.080 µs]
+                        thrpt:  [39.355 GiB/s 40.351 GiB/s 41.385 GiB/s]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) low severe
+    find_strings   full=        0  standalone=        0
+Benchmarking json-standalone/numbers/find_strings
+Benchmarking json-standalone/numbers/find_strings: Warming up for 3.0000 s
+Benchmarking json-standalone/numbers/find_strings: Collecting 20 samples in estimated 10.004 s (472k iterations)
+Benchmarking json-standalone/numbers/find_strings: Analyzing
+json-standalone/numbers/find_strings
+                        time:   [21.298 µs 21.392 µs 21.479 µs]
+                        thrpt:  [86.263 GiB/s 86.614 GiB/s 86.993 GiB/s]
+    find_members   full=        0  standalone=        0
+Benchmarking json-standalone/numbers/find_members
+Benchmarking json-standalone/numbers/find_members: Warming up for 3.0000 s
+Benchmarking json-standalone/numbers/find_members: Collecting 20 samples in estimated 10.002 s (480k iterations)
+Benchmarking json-standalone/numbers/find_members: Analyzing
+json-standalone/numbers/find_members
+                        time:   [19.507 µs 19.694 µs 20.049 µs]
+                        thrpt:  [92.416 GiB/s 94.082 GiB/s 94.980 GiB/s]
+│  context regions (strings): 0
+Benchmarking json-standalone/numbers/context
+Benchmarking json-standalone/numbers/context: Warming up for 3.0000 s
+Benchmarking json-standalone/numbers/context: Collecting 20 samples in estimated 10.000 s (500k iterations)
+Benchmarking json-standalone/numbers/context: Analyzing
+json-standalone/numbers/context
+                        time:   [20.451 µs 20.626 µs 20.760 µs]
+                        thrpt:  [89.249 GiB/s 89.828 GiB/s 90.599 GiB/s]
+│  full-vs-context-aware counts:
+    find_context_objects full=        0  context-aware=        0
+Benchmarking json-standalone/numbers/find_context_objects
+Benchmarking json-standalone/numbers/find_context_objects: Warming up for 3.0000 s
+Benchmarking json-standalone/numbers/find_context_objects: Collecting 20 samples in estimated 10.003 s (511k iterations)
+Benchmarking json-standalone/numbers/find_context_objects: Analyzing
+json-standalone/numbers/find_context_objects
+                        time:   [20.507 µs 20.962 µs 21.299 µs]
+                        thrpt:  [86.992 GiB/s 88.390 GiB/s 90.352 GiB/s]
+    find_context_arrays full=        1  context-aware=        1
+Benchmarking json-standalone/numbers/find_context_arrays
+Benchmarking json-standalone/numbers/find_context_arrays: Warming up for 3.0000 s
+Benchmarking json-standalone/numbers/find_context_arrays: Collecting 20 samples in estimated 10.006 s (222k iterations)
+Benchmarking json-standalone/numbers/find_context_arrays: Analyzing
+json-standalone/numbers/find_context_arrays
+                        time:   [47.695 µs 48.777 µs 49.893 µs]
+                        thrpt:  [37.135 GiB/s 37.985 GiB/s 38.847 GiB/s]
+Benchmarking json-standalone/numbers/find_context_objects_cold
+Benchmarking json-standalone/numbers/find_context_objects_cold: Warming up for 3.0000 s
+Benchmarking json-standalone/numbers/find_context_objects_cold: Collecting 20 samples in estimated 10.001 s (245k iterations)
+Benchmarking json-standalone/numbers/find_context_objects_cold: Analyzing
+json-standalone/numbers/find_context_objects_cold
+                        time:   [42.586 µs 42.910 µs 43.155 µs]
+                        thrpt:  [42.934 GiB/s 43.179 GiB/s 43.508 GiB/s]
+Benchmarking json-standalone/numbers/find_context_arrays_cold
+Benchmarking json-standalone/numbers/find_context_arrays_cold: Warming up for 3.0000 s
+Benchmarking json-standalone/numbers/find_context_arrays_cold: Collecting 20 samples in estimated 10.008 s (146k iterations)
+Benchmarking json-standalone/numbers/find_context_arrays_cold: Analyzing
+json-standalone/numbers/find_context_arrays_cold
+                        time:   [66.596 µs 67.889 µs 68.777 µs]
+                        thrpt:  [26.939 GiB/s 27.292 GiB/s 27.821 GiB/s]
+
+┌─ corpus: objects
+│  size:            1.39 MiB  (1456671 bytes)
+│  structural:    240001     (168.7 per KiB)
+│
+│      objects:     20000      arrays:         1     strings:    120000
+│      members:    100000     scalars:         0       loose:         1
+│  typed: nums:     40000       trues:     10000      falses:     10000     nulls:     20000
+└─
+│  full-vs-standalone counts:
+    find_objects   full=    20000  standalone=    20000
+Benchmarking json-standalone/objects/find_objects
+Benchmarking json-standalone/objects/find_objects: Warming up for 3.0000 s
+Benchmarking json-standalone/objects/find_objects: Collecting 20 samples in estimated 10.051 s (24k iterations)
+Benchmarking json-standalone/objects/find_objects: Analyzing
+json-standalone/objects/find_objects
+                        time:   [415.10 µs 415.24 µs 415.43 µs]
+                        thrpt:  [3.2656 GiB/s 3.2671 GiB/s 3.2682 GiB/s]
+    find_arrays    full=        1  standalone=        1
+Benchmarking json-standalone/objects/find_arrays
+Benchmarking json-standalone/objects/find_arrays: Warming up for 3.0000 s
+Benchmarking json-standalone/objects/find_arrays: Collecting 20 samples in estimated 10.005 s (323k iterations)
+Benchmarking json-standalone/objects/find_arrays: Analyzing
+json-standalone/objects/find_arrays
+                        time:   [31.530 µs 31.694 µs 32.012 µs]
+                        thrpt:  [42.379 GiB/s 42.804 GiB/s 43.026 GiB/s]
+Found 4 outliers among 20 measurements (20.00%)
+  4 (20.00%) high severe
+    find_strings   full=   120000  standalone=   120000
+Benchmarking json-standalone/objects/find_strings
+Benchmarking json-standalone/objects/find_strings: Warming up for 3.0000 s
+Benchmarking json-standalone/objects/find_strings: Collecting 20 samples in estimated 10.252 s (5250 iterations)
+Benchmarking json-standalone/objects/find_strings: Analyzing
+json-standalone/objects/find_strings
+                        time:   [1.9581 ms 1.9885 ms 2.0108 ms]
+                        thrpt:  [690.85 MiB/s 698.63 MiB/s 709.45 MiB/s]
+Found 4 outliers among 20 measurements (20.00%)
+  4 (20.00%) high severe
+    find_members   full=   100000  standalone=   100000
+Benchmarking json-standalone/objects/find_members
+Benchmarking json-standalone/objects/find_members: Warming up for 3.0000 s
+Benchmarking json-standalone/objects/find_members: Collecting 20 samples in estimated 10.058 s (4620 iterations)
+Benchmarking json-standalone/objects/find_members: Analyzing
+json-standalone/objects/find_members
+                        time:   [2.1690 ms 2.1805 ms 2.1893 ms]
+                        thrpt:  [634.52 MiB/s 637.09 MiB/s 640.46 MiB/s]
+Found 4 outliers among 20 measurements (20.00%)
+  3 (15.00%) high mild
+  1 (5.00%) high severe
+│  context regions (strings): 120000
+Benchmarking json-standalone/objects/context
+Benchmarking json-standalone/objects/context: Warming up for 3.0000 s
+Benchmarking json-standalone/objects/context: Collecting 20 samples in estimated 10.268 s (5250 iterations)
+Benchmarking json-standalone/objects/context: Analyzing
+json-standalone/objects/context
+                        time:   [1.9528 ms 1.9531 ms 1.9534 ms]
+                        thrpt:  [711.17 MiB/s 711.28 MiB/s 711.40 MiB/s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+│  full-vs-context-aware counts:
+    find_context_objects full=    20000  context-aware=    20000
+Benchmarking json-standalone/objects/find_context_objects
+Benchmarking json-standalone/objects/find_context_objects: Warming up for 3.0000 s
+Benchmarking json-standalone/objects/find_context_objects: Collecting 20 samples in estimated 10.016 s (20k iterations)
+Benchmarking json-standalone/objects/find_context_objects: Analyzing
+json-standalone/objects/find_context_objects
+                        time:   [506.55 µs 507.19 µs 508.02 µs]
+                        thrpt:  [2.6705 GiB/s 2.6748 GiB/s 2.6782 GiB/s]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high severe
+    find_context_arrays full=        1  context-aware=        1
+Benchmarking json-standalone/objects/find_context_arrays
+Benchmarking json-standalone/objects/find_context_arrays: Warming up for 3.0000 s
+Benchmarking json-standalone/objects/find_context_arrays: Collecting 20 samples in estimated 10.010 s (127k iterations)
+Benchmarking json-standalone/objects/find_context_arrays: Analyzing
+json-standalone/objects/find_context_arrays
+                        time:   [80.537 µs 80.978 µs 81.247 µs]
+                        thrpt:  [16.698 GiB/s 16.753 GiB/s 16.845 GiB/s]
+Benchmarking json-standalone/objects/find_context_objects_cold
+Benchmarking json-standalone/objects/find_context_objects_cold: Warming up for 3.0000 s
+Benchmarking json-standalone/objects/find_context_objects_cold: Collecting 20 samples in estimated 10.412 s (4200 iterations)
+Benchmarking json-standalone/objects/find_context_objects_cold: Analyzing
+json-standalone/objects/find_context_objects_cold
+                        time:   [2.4760 ms 2.4769 ms 2.4780 ms]
+                        thrpt:  [560.61 MiB/s 560.85 MiB/s 561.07 MiB/s]
+Benchmarking json-standalone/objects/find_context_arrays_cold
+Benchmarking json-standalone/objects/find_context_arrays_cold: Warming up for 3.0000 s
+Benchmarking json-standalone/objects/find_context_arrays_cold: Collecting 20 samples in estimated 10.298 s (5040 iterations)
+Benchmarking json-standalone/objects/find_context_arrays_cold: Analyzing
+json-standalone/objects/find_context_arrays_cold
+                        time:   [2.0321 ms 2.0338 ms 2.0356 ms]
+                        thrpt:  [682.46 MiB/s 683.06 MiB/s 683.63 MiB/s]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) low mild
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+
+┌─ corpus: nested
+│  size:            1.13 MiB  (1184451 bytes)
+│  structural:    290001     (250.7 per KiB)
+│
+│      objects:     50000      arrays:     10001     strings:    130000
+│      members:    100000     scalars:         0       loose:         1
+│  typed: nums:     40000       trues:     10000      falses:         0     nulls:         0
+└─
+│  full-vs-standalone counts:
+    find_objects   full=    50000  standalone=    50000
+Benchmarking json-standalone/nested/find_objects
+Benchmarking json-standalone/nested/find_objects: Warming up for 3.0000 s
+Benchmarking json-standalone/nested/find_objects: Collecting 20 samples in estimated 10.101 s (14k iterations)
+Benchmarking json-standalone/nested/find_objects: Analyzing
+json-standalone/nested/find_objects
+                        time:   [740.65 µs 741.94 µs 744.26 µs]
+                        thrpt:  [1.4822 GiB/s 1.4868 GiB/s 1.4894 GiB/s]
+    find_arrays    full=    10001  standalone=    10001
+Benchmarking json-standalone/nested/find_arrays
+Benchmarking json-standalone/nested/find_arrays: Warming up for 3.0000 s
+Benchmarking json-standalone/nested/find_arrays: Collecting 20 samples in estimated 10.012 s (44k iterations)
+Benchmarking json-standalone/nested/find_arrays: Analyzing
+json-standalone/nested/find_arrays
+                        time:   [227.85 µs 228.15 µs 228.45 µs]
+                        thrpt:  [4.8287 GiB/s 4.8351 GiB/s 4.8413 GiB/s]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+    find_strings   full=   130000  standalone=   130000
+Benchmarking json-standalone/nested/find_strings
+Benchmarking json-standalone/nested/find_strings: Warming up for 3.0000 s
+Benchmarking json-standalone/nested/find_strings: Collecting 20 samples in estimated 10.209 s (4830 iterations)
+Benchmarking json-standalone/nested/find_strings: Analyzing
+json-standalone/nested/find_strings
+                        time:   [2.1493 ms 2.1758 ms 2.1959 ms]
+                        thrpt:  [514.40 MiB/s 519.15 MiB/s 525.55 MiB/s]
+Found 6 outliers among 20 measurements (30.00%)
+  2 (10.00%) low mild
+  1 (5.00%) high mild
+  3 (15.00%) high severe
+    find_members   full=   100000  standalone=    60000
+Benchmarking json-standalone/nested/find_members
+Benchmarking json-standalone/nested/find_members: Warming up for 3.0000 s
+Benchmarking json-standalone/nested/find_members: Collecting 20 samples in estimated 10.035 s (7560 iterations)
+Benchmarking json-standalone/nested/find_members: Analyzing
+json-standalone/nested/find_members
+                        time:   [1.3278 ms 1.3375 ms 1.3451 ms]
+                        thrpt:  [839.75 MiB/s 844.51 MiB/s 850.74 MiB/s]
+Found 4 outliers among 20 measurements (20.00%)
+  2 (10.00%) high mild
+  2 (10.00%) high severe
+│  context regions (strings): 130000
+Benchmarking json-standalone/nested/context
+Benchmarking json-standalone/nested/context: Warming up for 3.0000 s
+Benchmarking json-standalone/nested/context: Collecting 20 samples in estimated 10.155 s (4830 iterations)
+Benchmarking json-standalone/nested/context: Analyzing
+json-standalone/nested/context
+                        time:   [2.0981 ms 2.1001 ms 2.1025 ms]
+                        thrpt:  [537.25 MiB/s 537.87 MiB/s 538.38 MiB/s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+│  full-vs-context-aware counts:
+    find_context_objects full=    50000  context-aware=    50000
+Benchmarking json-standalone/nested/find_context_objects
+Benchmarking json-standalone/nested/find_context_objects: Warming up for 3.0000 s
+Benchmarking json-standalone/nested/find_context_objects: Collecting 20 samples in estimated 10.126 s (11k iterations)
+Benchmarking json-standalone/nested/find_context_objects: Analyzing
+json-standalone/nested/find_context_objects
+                        time:   [944.02 µs 945.06 µs 946.13 µs]
+                        thrpt:  [1.1659 GiB/s 1.1672 GiB/s 1.1685 GiB/s]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+    find_context_arrays full=    10001  context-aware=    10001
+Benchmarking json-standalone/nested/find_context_arrays
+Benchmarking json-standalone/nested/find_context_arrays: Warming up for 3.0000 s
+Benchmarking json-standalone/nested/find_context_arrays: Collecting 20 samples in estimated 10.021 s (30k iterations)
+Benchmarking json-standalone/nested/find_context_arrays: Analyzing
+json-standalone/nested/find_context_arrays
+                        time:   [328.99 µs 329.17 µs 329.40 µs]
+                        thrpt:  [3.3488 GiB/s 3.3511 GiB/s 3.3530 GiB/s]
+Benchmarking json-standalone/nested/find_context_objects_cold
+Benchmarking json-standalone/nested/find_context_objects_cold: Warming up for 3.0000 s
+Benchmarking json-standalone/nested/find_context_objects_cold: Collecting 20 samples in estimated 10.608 s (3570 iterations)
+Benchmarking json-standalone/nested/find_context_objects_cold: Analyzing
+json-standalone/nested/find_context_objects_cold
+                        time:   [2.9714 ms 2.9730 ms 2.9750 ms]
+                        thrpt:  [379.69 MiB/s 379.94 MiB/s 380.15 MiB/s]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking json-standalone/nested/find_context_arrays_cold
+Benchmarking json-standalone/nested/find_context_arrays_cold: Warming up for 3.0000 s
+Benchmarking json-standalone/nested/find_context_arrays_cold: Collecting 20 samples in estimated 10.005 s (4200 iterations)
+Benchmarking json-standalone/nested/find_context_arrays_cold: Analyzing
+json-standalone/nested/find_context_arrays_cold
+                        time:   [2.3803 ms 2.3811 ms 2.3820 ms]
+                        thrpt:  [474.21 MiB/s 474.40 MiB/s 474.56 MiB/s]
+

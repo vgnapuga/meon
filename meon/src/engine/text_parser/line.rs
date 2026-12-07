@@ -19,8 +19,9 @@
 //!
 //! # Span limit
 //!
-//! A line rule carries an optional `max_line_span` cap. A matching span
-//! longer than the cap is not emitted in the rule's field: the span itself
+//! The optional `max_line_span` cap counts the content after a `line` rule's
+//! marker and separator. A `line_simple` rule has no content to cap. A line
+//! whose content exceeds the cap is omitted from the rule's field: the span itself
 //! goes to the grammar's `blocks { fallback => ... }` field, while the line
 //! keeps its normal control flow (so trailing content is still scanned for
 //! inline elements). With no cap, the rule pushes exactly as before.
@@ -68,8 +69,8 @@ macro_rules! parse_line {
             };
         }
         let pos: usize  = $pos;
-        let le:  usize  = ($le as usize).min($crate::span::Span::<usize>::MAX_INPUT_LEN);
-        let mut _r: Option<usize> = None;
+        let le:  usize  = ::core::cmp::min($le as usize, $crate::span::Span::<usize>::MAX_INPUT_LEN);
+        let mut _r: ::core::option::Option<usize> = ::core::option::Option::None;
         $crate::parse_line!(@emit _r, $state, src, pos, le, $sep, $max_line, $para ; $($rules)*);
         _r
     }};
@@ -92,7 +93,7 @@ macro_rules! parse_line {
                 let _meta = $meta;
                 $crate::parse_line!(@push $max_line, $st, $field, $para, _meta,
                     __span!(_i, $le));
-                $res = Some(_i);
+                $res = ::core::option::Option::Some(_i);
             }
         }
         $crate::parse_line!(@emit $res, $st, $src, $pos, $le, $sep, $max_line, $para ; $($rest)*)
@@ -105,7 +106,7 @@ macro_rules! parse_line {
     ) => {
         if $res.is_none() && $pos < $le {
             let _delim = $src[$pos];
-            if matches!(_delim, $pat) {
+            if ::core::matches!(_delim, $pat) {
                 let mut _count: u32 = 0;
                 let mut _valid      = true;
                 for &_c in &$src[$pos..$le] {
@@ -115,9 +116,9 @@ macro_rules! parse_line {
                 if _valid && _count >= $min {
                     let $b    = _delim;
                     let _meta = $meta;
-                    $crate::parse_line!(@push $max_line, $st, $field, $para, _meta,
+                    $crate::parse_line!(@push [], $st, $field, $para, _meta,
                         __span!($pos, $le));
-                    $res = Some($le);
+                    $res = ::core::option::Option::Some($le);
                 }
             }
         }
@@ -131,7 +132,7 @@ macro_rules! parse_line {
     };
     (@push [$n:literal], $st:ident, $field:ident, $para:ident, $meta:expr, $span:expr) => {{
         let _span = $span;
-        if _span.len_usize() > $n as usize {
+        if _span.len_usize() as u64 > $n {
             $crate::pastey::paste! {
                 $st.[<push_ $para>](_span);
             }

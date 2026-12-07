@@ -102,7 +102,7 @@
 //!   `balanced = false` the rule's open byte inside its own match is text.
 //!   The other `chained` rules leave the match alone: they match inside its
 //!   transparent components, like any other rule, and not inside its opaque
-//!   ones.
+//!   ones. The inline span cap counts the sum of the two content spans.
 //!
 //! In the forward searches a run whose count matches no declared arm is
 //! literal text: it opens nothing, and no close is searched for, so nothing
@@ -201,6 +201,8 @@
 //! opaque `symmetric` rule (a quoted key), of an opaque `asymmetric` rule, or
 //! of a `chained` rule with both components opaque, its prefix included —
 //! that span with its delimiters is the key, `sep` bytes inside it included.
+//! With `allow_key_whitespace = true`, space, tab, CR and LF are trimmed
+//! before `eq`, within the same inline run.
 //! Otherwise the key is the word before `eq`: the scan stops at `sep`, `tab`,
 //! `eol` and at the end of an earlier opaque span. The value starts after `eq` (skipping
 //! `sep` when `allow_sep`) and is tracked by a stack frame; a second `eq`
@@ -212,6 +214,8 @@
 //! run. An `end` byte the value start skipped as `sep` closes nothing. When
 //! the value is a container, the value span includes the brackets and the
 //! container's own span lies strictly inside it.
+//! The inline cap counts the sum of the key and value spans, excluding the
+//! pair's own delimiters and the whitespace skipped around `eq`.
 //!
 //! # Limitations
 //!
@@ -500,6 +504,7 @@ macro_rules! parse_inline {
              $( key_value: $kv_ty:ident {
                  eq        = $kv_eq:literal ;
                  allow_sep = $kv_allow:ident ;
+                 $( allow_key_whitespace = $kv_key_ws:ident ; )?
                  end       = $kv_end:literal ;
                  key       => $kv_kf:ident ,
                  value     => $kv_vf:ident ,
@@ -516,7 +521,7 @@ macro_rules! parse_inline {
             sy_rules = [$($sr)* $( ($sb, $pi, { $( $sn => $sf ),* }) )*]
             as_rules = [$($ar)* $( ($ao, $ac, $abal, $api, { $( $an => $af ),* }) )*]
             ch_rules = [$($cr)* $( ($co, $cc, $tpi, $tbal, $uo, $uc, $upi, $ubal, $cp, $cpi => $ct, $cu, $ch_ty, $cf) )*]
-            kv_rules = [$($kv)* $( ($kv_eq, $kv_allow, $kv_end, $kv_kf, $kv_vf, $kv_ty, $kv_f) )*]
+            kv_rules = [$($kv)* $( ($kv_eq, $kv_allow, [$($kv_key_ws)?], $kv_end, $kv_kf, $kv_vf, $kv_ty, $kv_f) )*]
             tail = [$($rest)*]
         )
     };
@@ -533,7 +538,7 @@ macro_rules! parse_inline {
         ch_rules = [$( ($co:literal, $cc:literal, $tpi:tt, $tbal:tt, $uo:literal, $uc:literal,
                         $upi:tt, $ubal:tt, $cp:literal, $cpi:ident => $ct:ident, $cu:ident,
                         $ch_ty:ident, $cf:ident) )*]
-        kv_rules = [$( ($kv_eq:literal, $kv_allow:tt, $kv_end:literal,
+        kv_rules = [$( ($kv_eq:literal, $kv_allow:tt, $kv_key_ws:tt, $kv_end:literal,
                         $kv_kf:ident, $kv_vf:ident, $kv_ty:ident, $kv_f:ident) )*]
         tail = []
     ) => {
@@ -545,7 +550,7 @@ macro_rules! parse_inline {
             as_rules = [$( $ao, $ac, $abal, $api, { $( $an => $af ),* } )*]
             ch_rules = [$( $co, $cc, $tpi, $tbal, $uo, $uc, $upi, $ubal, $cp,
                            $cpi => $ct, $cu, $ch_ty, $cf )*]
-            kv_rules = [$( $kv_eq, $kv_allow, $kv_end, $kv_kf, $kv_vf, $kv_ty, $kv_f )*]
+            kv_rules = [$( $kv_eq, $kv_allow, $kv_key_ws, $kv_end, $kv_kf, $kv_vf, $kv_ty, $kv_f )*]
         )
     };
 
@@ -564,7 +569,7 @@ macro_rules! parse_inline {
         ch_rules = [$( $co:literal, $cc:literal, $tpi:tt, $tbal:tt, $uo:literal, $uc:literal,
                        $upi:tt, $ubal:tt, $cp:literal, $cpi:ident => $ct:ident, $cu:ident,
                        $ch_ty:ident, $cf:ident )*]
-        kv_rules = [$( $kv_eq:literal, $kv_allow:tt, $kv_end:literal,
+        kv_rules = [$( $kv_eq:literal, $kv_allow:tt, [$($kv_key_ws:ident)?], $kv_end:literal,
                        $kv_kf:ident, $kv_vf:ident, $kv_ty:ident, $kv_f:ident )*]
     ) => {{
         let src: &[u8] = $src;
@@ -578,7 +583,7 @@ macro_rules! parse_inline {
             };
         }
         let len = ::core::cmp::min(src.len(), __Span::MAX_INPUT_LEN);
-        let mut parse_end: usize = ($le as usize).min(len);
+        let mut parse_end: usize = ::core::cmp::min($le as usize, len);
         // Every `on_trigger` byte.
         #[allow(dead_code)]
         const _TRIGGERS: &[u8] = &[$($($fn_b),+),*];
@@ -672,7 +677,7 @@ macro_rules! parse_inline {
                 let (_hl, _he): ($off, $off) = $base;
                 $state.$tx.truncate(_hl as usize);
                 if _hl > 0 {
-                    if let Some(_last) = $state.$tx.last_mut() {
+                    if let ::core::option::Option::Some(_last) = $state.$tx.last_mut() {
                         _last.end = _he;
                     }
                 }
@@ -691,7 +696,7 @@ macro_rules! parse_inline {
         let mut _kv_seg_start: usize = $start;
         // Delimiter-inclusive bounds of the last opaque span emitted in this
         // run. A key that ends where this span ends is the span itself.
-        let mut _kv_opaque: Option<(usize, usize)> = None;
+        let mut _kv_opaque: ::core::option::Option<(usize, usize)> = ::core::option::Option::None;
 
         // Hard-break detection at the end of the run: an `esc` byte that is
         // not itself escaped, or at least `min` `sp` bytes, is the marker and
@@ -747,13 +752,37 @@ macro_rules! parse_inline {
             }};
         }
         #[allow(unused_macros)]
+        macro_rules! content_len {
+            ($s:expr, $e:expr) => {
+                $crate::parse_inline!(@content_len $holes, src, $s as usize, $e as usize,
+                    $eol, $crl, $sep, $tab)
+            };
+        }
+        #[allow(unused_macros)]
         macro_rules! over_limit {
-            ([], $s:expr, $e:expr) => {
+            ($cap:tt, $s:expr, $e:expr) => {
+                over_limit!($cap; content_len!($s, $e))
+            };
+            ([]; $len:expr) => {
                 false
             };
-            ([$n:literal], $s:expr, $e:expr) => {
-                ((($e) as usize) - (($s) as usize)) > $n as usize
-            };
+            ([$n:literal]; $len:expr) => {{
+                let limit: u64 = $n;
+                ($len as u64) > limit
+            }};
+        }
+        #[allow(unused_macros)]
+        macro_rules! push_kv {
+            ($field:ident, $ty:ident, $key:ident, $value:ident,
+             $ks:expr, $ke:expr, $vs:expr, $ve:expr) => {{
+                let key = __span!($ks, $ke);
+                let value = __span!($vs, $ve);
+                if !over_limit!($max_inline; content_len!($ks, $ke) + content_len!($vs, $ve)) {
+                    $crate::pastey::paste! {
+                        $state.[<push_ $field>]($ty { $key: key, $value: value });
+                    }
+                }
+            }};
         }
         #[allow(unused_macros)]
         macro_rules! push_il_limited {
@@ -770,7 +799,7 @@ macro_rules! parse_inline {
         #[allow(unused_macros)]
         macro_rules! call_reparse {
             ([], $ist:expr, $isrc:expr, $is:expr, $ie:expr, $id:expr) => {};
-            ([$if:ident], $ist:expr, $isrc:expr, $is:expr, $ie:expr, $id:expr) => {
+            ([$if:path], $ist:expr, $isrc:expr, $is:expr, $ie:expr, $id:expr) => {
                 $if($ist, $isrc, $is, $ie, $id + 1, &[], 0, false);
             };
         }
@@ -854,7 +883,7 @@ macro_rules! parse_inline {
         // One lazy balanced-close index and scalar close memos per opaque
         // chained rule; successful chains allocate no search buffer.
         const _NCHAIN: usize = 0 $( + ((!$tpi && !$upi) as usize) )*;
-        let mut _chain_memo: [$crate::engine::text_parser::standalone::chained::ChainMemo; _NCHAIN] =
+        let mut _chain_memo: [$crate::engine::text_parser::standalone::chained::ChainMemo<$off>; _NCHAIN] =
             ::core::array::from_fn(|_| ::core::default::Default::default());
 
         loop {
@@ -866,7 +895,7 @@ macro_rules! parse_inline {
             // only where it can occur: the single-line call's range is eol-free
             // by construction, while a multi-line run needs the search to stop
             // at each line for hard-break handling.
-            let found: Option<usize> = if $ml {
+            let found: ::core::option::Option<usize> = if $ml {
                 $crate::swar::find_any(
                     [$eol $(, $($fn_b),+)*],
                     &src[pos..parse_end],
@@ -878,7 +907,7 @@ macro_rules! parse_inline {
                 ).map(|r| pos + r)
             };
 
-            let Some(_hit) = found else { break };
+            let ::core::option::Option::Some(_hit) = found else { break };
             pos = _hit;
 
             // Is the top frame a key_value frame? Derived from its stored byte.
@@ -1010,30 +1039,12 @@ macro_rules! parse_inline {
                 {
                     let (_ks, _ke, _vs) = kv_pending[fdepth - 1];
                     let _ve = if delim == $eol {
-                        (content_end!(delim_start as usize) as $off).max(_vs)
+                        ::core::cmp::max(content_end!(delim_start as usize) as $off, _vs)
                     } else {
                         delim_start as $off
                     };
-                    $crate::parse_inline!(@choose $max_inline,
-                        {
-                            $crate::pastey::paste! {
-                                $state.[<push_ $kv_f>]($kv_ty {
-                                    $kv_kf: __span!(_ks, _ke),
-                                    $kv_vf: __span!(_vs, _ve),
-                                });
-                            }
-                        },
-                        {
-                            if !over_limit!($max_inline, _ks, _ve) {
-                                $crate::pastey::paste! {
-                                    $state.[<push_ $kv_f>]($kv_ty {
-                                        $kv_kf: __span!(_ks, _ke),
-                                        $kv_vf: __span!(_vs, _ve),
-                                    });
-                                }
-                            }
-                        }
-                    );
+                    push_kv!($kv_f, $kv_ty, $kv_kf, $kv_vf,
+                        _ks, _ke, _vs, _ve);
                     pop_frame!();
                     _kv_seg_start = pos;
                     _kv_hit = true;
@@ -1077,7 +1088,9 @@ macro_rules! parse_inline {
                             // `balanced = false`: one frame of the rule at a
                             // time, at any depth the stack has room for.
                             if fdepth < $maxn
-                                && ($abal || !frames[..fdepth].iter().any(|_f| _f.0 == $ao))
+                                && ($abal || !::core::iter::Iterator::any(
+                                    &mut frames[..fdepth].iter(), |_f| _f.0 == $ao,
+                                ))
                             {
                                 match 1u32 {
                                     $( $an => {
@@ -1130,30 +1143,8 @@ macro_rules! parse_inline {
                                         let (_ks, _ke, _vs) = kv_pending[fdepth - 1];
                                         $(
                                             if _top_b == $kv_end {
-                                                $crate::parse_inline!(@choose $max_inline,
-                                                    {
-                                                        $crate::pastey::paste! {
-                                                            $state.[<push_ $kv_f>]($kv_ty {
-                                                                $kv_kf: __span!(_ks, _ke),
-                                                                $kv_vf: __span!(_vs, _close_char_pos),
-                                                            });
-                                                        }
-                                                    },
-                                                    {
-                                                        if !over_limit!(
-                                                            $max_inline,
-                                                            _ks,
-                                                            _close_char_pos
-                                                        ) {
-                                                            $crate::pastey::paste! {
-                                                                $state.[<push_ $kv_f>]($kv_ty {
-                                                                    $kv_kf: __span!(_ks, _ke),
-                                                                    $kv_vf: __span!(_vs, _close_char_pos),
-                                                                });
-                                                            }
-                                                        }
-                                                    }
-                                                );
+                                                push_kv!($kv_f, $kv_ty, $kv_kf, $kv_vf,
+                                                    _ks, _ke, _vs, _close_char_pos);
                                             }
                                         )*
                                         pop_frame!();
@@ -1243,15 +1234,9 @@ macro_rules! parse_inline {
                     // The last byte of the run opens the match; the bytes
                     // before it are text.
                     let _open = pos - 1;
-                    let _is_prefix = _open > $start
-                        && src[_open - 1] == $cp
-                        && !in_hole!(_open - 1)
-                        && {
-                            let mut _bs: u32 = 0;
-                            let mut _i = _open - 1;
-                            while _i > $start && src[_i - 1] == $esc { _bs += 1; _i -= 1; }
-                            _bs % 2 == 0
-                        };
+                    let _is_prefix = $crate::engine::text_parser::standalone::chained::has_chain_prefix(
+                        src, _open, $start, $cp, $esc,
+                    ) && !in_hole!(_open - 1);
                     let _real_start = if _is_prefix { _open - 1 } else { _open };
                     // The text cursor stays: text flushed inside the match,
                     // opener included, is rolled back to this snapshot when
@@ -1336,7 +1321,9 @@ macro_rules! parse_inline {
                                 text_start = pos;
                             },
                             {
-                                if over_limit!($max_inline, ch_real_start, pos) {
+                                let content_len = content_len!(ch_first_start, ch_saved_first_end)
+                                    + content_len!(ch_second_start, _cu_end);
+                                if over_limit!($max_inline; content_len) {
                                     if text_start < pos {
                                         push_il!($tx,
                                             __span!(
@@ -1394,15 +1381,9 @@ macro_rules! parse_inline {
                     if delim == $co {
                         // As above: the last byte of the run opens the match.
                         let _open = pos - 1;
-                        let is_prefix = _open > $start
-                            && src[_open - 1] == $cp
-                            && !in_hole!(_open - 1)
-                            && {
-                                let mut _bs: u32 = 0;
-                                let mut _i = _open - 1;
-                                while _i > $start && src[_i - 1] == $esc { _bs += 1; _i -= 1; }
-                                _bs % 2 == 0
-                            };
+                        let is_prefix = $crate::engine::text_parser::standalone::chained::has_chain_prefix(
+                            src, _open, $start, $cp, $esc,
+                        ) && !in_hole!(_open - 1);
                         let _spec = $crate::engine::text_parser::standalone::context::ChainSpec {
                             first: ($co, $cc), first_balanced: $tbal,
                             second: ($uo, $uc), second_balanced: $ubal,
@@ -1416,16 +1397,16 @@ macro_rules! parse_inline {
                                     } else {
                                         $crate::memchr::memchr(_c, &src[_j.._lim])
                                     };
-                                    let Some(_h) = _hit else { break Err(_lim); };
+                                    let ::core::option::Option::Some(_h) = _hit else { break ::core::result::Result::Err(_lim); };
                                     let _q = _j + _h;
                                     _j = _q + 1;
                                     if !in_hole!(_q) {
-                                        break Ok(_q);
+                                        break ::core::result::Result::Ok(_q);
                                     }
                                 }
                             },
                         );
-                        if let Some((ct_end, cu_end)) = _matched {
+                        if let ::core::option::Option::Some((ct_end, cu_end)) = _matched {
                             let real_start = if is_prefix { _open - 1 } else { _open };
                             if text_start < real_start {
                                 push_il!($tx, __span!(
@@ -1440,10 +1421,11 @@ macro_rules! parse_inline {
                                             $cu: __span!(ct_end + 2, cu_end),
                                         });
                                     }
-                                    _kv_opaque = Some((real_start, cu_end + 1));
+                                    _kv_opaque = ::core::option::Option::Some((real_start, cu_end + 1));
                                 },
                                 {
-                                    if over_limit!($max_inline, real_start, cu_end + 1) {
+                                    let content_len = content_len!(pos, ct_end) + content_len!(ct_end + 2, cu_end);
+                                    if over_limit!($max_inline; content_len) {
                                         push_il!($tx, __span!(
                                             real_start, pos));
                                         call_reparse!($reparse, &mut *$state, $src, pos, cu_end,
@@ -1458,7 +1440,7 @@ macro_rules! parse_inline {
                                                 $cu: __span!(ct_end + 2, cu_end),
                                             });
                                         }
-                                        _kv_opaque = Some((real_start, cu_end + 1));
+                                        _kv_opaque = ::core::option::Option::Some((real_start, cu_end + 1));
                                     }
                                 }
                             );
@@ -1545,11 +1527,11 @@ macro_rules! parse_inline {
                         // count; a run of another count is content.
                         let cs = pos;
                         let mut _i = pos;
-                        let mut close: Option<(usize, usize)> = None;
+                        let mut close: ::core::option::Option<(usize, usize)> = ::core::option::Option::None;
                         loop {
                             match $crate::memchr::memchr($sb, &src[_i..parse_end]) {
-                                None => break,
-                                Some(r) => {
+                                ::core::option::Option::None => break,
+                                ::core::option::Option::Some(r) => {
                                     let p = _i + r;
                                     if $crate::parse_inline!(@is_escaped src, p, $start, $esc)
                                         || in_hole!(p)
@@ -1562,12 +1544,12 @@ macro_rules! parse_inline {
                                     while tmp < parse_end && src[tmp] == $sb {
                                         c += 1; tmp += 1;
                                     }
-                                    if c == count { close = Some((p, tmp)); break; }
+                                    if c == count { close = ::core::option::Option::Some((p, tmp)); break; }
                                     _i = tmp;
                                 }
                             }
                         }
-                        if let Some((p, end)) = close {
+                        if let ::core::option::Option::Some((p, end)) = close {
                             if text_start < delim_start as usize {
                                 push_il!($tx, __span!(
                                 text_start, delim_start));
@@ -1576,7 +1558,7 @@ macro_rules! parse_inline {
                             $crate::parse_inline!(@choose $max_inline,
                                 {
                                     match count { $( $sn => { push_il!($sf, clean); } )* _ => {} }
-                                    _kv_opaque = Some((delim_start as usize, end));
+                                    _kv_opaque = ::core::option::Option::Some((delim_start as usize, end));
                                 },
                                 {
                                     if over_limit!($max_inline, clean.start, clean.end) {
@@ -1586,7 +1568,7 @@ macro_rules! parse_inline {
                                         push_il!($tx, __span!(p, end));
                                     } else {
                                         match count { $( $sn => { push_il!($sf, clean); } )* _ => {} }
-                                        _kv_opaque = Some((delim_start as usize, end));
+                                        _kv_opaque = ::core::option::Option::Some((delim_start as usize, end));
                                     }
                                 }
                             );
@@ -1605,14 +1587,14 @@ macro_rules! parse_inline {
                     // opens the outer ring, the rest nest in it, and when the
                     // ring never closes the next byte tries. A run that opens
                     // no ring is text.
-                    let mut _ring: Option<(usize, usize)> = None;
+                    let mut _ring: ::core::option::Option<(usize, usize)> = ::core::option::Option::None;
                     let mut _o = delim_start as usize;
                     while _o < pos {
                         let _lim = dead_limit!($ac, _o + 1);
                         // A failed search of this rule over `_o` tells whether
                         // `_o` balances.
                         let mut _m = usize::MAX;
-                        for (_k, _e) in _bal_memo.iter().enumerate() {
+                        for (_k, _e) in ::core::iter::Iterator::enumerate(_bal_memo.iter()) {
                             if _e.0 == $ao && _o < _e.1 {
                                 _m = _k;
                                 break;
@@ -1637,14 +1619,14 @@ macro_rules! parse_inline {
                             let mut _r = 0usize;
                             if _rec {
                                 _r = _bal_next;
-                                for (_k, _e) in _bal_memo.iter().enumerate() {
+                                for (_k, _e) in ::core::iter::Iterator::enumerate(_bal_memo.iter()) {
                                     if _e.0 == $ao {
                                         _r = _k;
                                         break;
                                     }
                                 }
                                 if _r == _bal_next {
-                                    _bal_next = (_bal_next + 1) % _NBAL.max(1);
+                                    _bal_next = (_bal_next + 1) % ::core::cmp::max(_NBAL, 1);
                                 }
                                 _bal_memo[_r] = (0u8, 0usize, 0usize);
                                 _bal_open[_r].clear();
@@ -1652,7 +1634,7 @@ macro_rules! parse_inline {
                             let mut _depth: usize = 1;
                             let mut _met = false;
                             let mut _i = _o + 1;
-                            while let Some(_h) = $crate::memchr::memchr2($ao, $ac, &src[_i.._lim]) {
+                            while let ::core::option::Option::Some(_h) = $crate::memchr::memchr2($ao, $ac, &src[_i.._lim]) {
                                 let _q = _i + _h;
                                 _i = _q + 1;
                                 if $crate::parse_inline!(@is_escaped src, _q, $start, $esc)
@@ -1673,7 +1655,7 @@ macro_rules! parse_inline {
                                 } else {
                                     _depth -= 1;
                                     if _depth == 0 {
-                                        _ring = Some((_o, _q));
+                                        _ring = ::core::option::Option::Some((_o, _q));
                                         break;
                                     }
                                     if _rec {
@@ -1692,7 +1674,7 @@ macro_rules! parse_inline {
                         }
                         _o += 1;
                     }
-                    if let Some((_o, cp)) = _ring {
+                    if let ::core::option::Option::Some((_o, cp)) = _ring {
                         if text_start < _o {
                             push_il!($tx, __span!(text_start, _o));
                         }
@@ -1700,7 +1682,7 @@ macro_rules! parse_inline {
                         $crate::parse_inline!(@choose $max_inline,
                             {
                                 match 1u32 { $( $an => { push_il!($af, clean); } )* _ => {} }
-                                _kv_opaque = Some((_o, cp + 1));
+                                _kv_opaque = ::core::option::Option::Some((_o, cp + 1));
                             },
                             {
                                 if over_limit!($max_inline, clean.start, clean.end) {
@@ -1709,7 +1691,7 @@ macro_rules! parse_inline {
                                     push_il!($tx, __span!(cp, cp + 1));
                                 } else {
                                     match 1u32 { $( $an => { push_il!($af, clean); } )* _ => {} }
-                                    _kv_opaque = Some((_o, cp + 1));
+                                    _kv_opaque = ::core::option::Option::Some((_o, cp + 1));
                                 }
                             }
                         );
@@ -1725,21 +1707,21 @@ macro_rules! parse_inline {
                         continue;
                     }
                     let cs = pos;
-                    let close_pos: Option<usize> = {
+                    let close_pos: ::core::option::Option<usize> = {
                         let _lim = dead_limit!($ac, pos);
                         let mut _i = pos;
-                        let mut _found: Option<usize> = None;
+                        let mut _found: ::core::option::Option<usize> = ::core::option::Option::None;
                         loop {
                             match $crate::memchr::memchr($ac, &src[_i.._lim]) {
-                                None => break,
-                                Some(r) => {
+                                ::core::option::Option::None => break,
+                                ::core::option::Option::Some(r) => {
                                     let p = _i + r;
                                     if $crate::parse_inline!(@is_escaped src, p, $start, $esc)
                                         || in_hole!(p)
                                     {
                                         _i = p + 1;
                                     } else {
-                                        _found = Some(p);
+                                        _found = ::core::option::Option::Some(p);
                                         break;
                                     }
                                 }
@@ -1750,7 +1732,7 @@ macro_rules! parse_inline {
                         }
                         _found
                     };
-                    if let Some(cp) = close_pos {
+                    if let ::core::option::Option::Some(cp) = close_pos {
                         if text_start < delim_start as usize {
                             push_il!($tx, __span!(
                             text_start, delim_start));
@@ -1759,7 +1741,7 @@ macro_rules! parse_inline {
                         $crate::parse_inline!(@choose $max_inline,
                             {
                                 match count { $( $an => { push_il!($af, clean); } )* _ => {} }
-                                _kv_opaque = Some((delim_start as usize, cp + 1));
+                                _kv_opaque = ::core::option::Option::Some((delim_start as usize, cp + 1));
                             },
                             {
                                 if over_limit!($max_inline, clean.start, clean.end) {
@@ -1769,7 +1751,7 @@ macro_rules! parse_inline {
                                     push_il!($tx, __span!(cp, cp + 1));
                                 } else {
                                     match count { $( $an => { push_il!($af, clean); } )* _ => {} }
-                                    _kv_opaque = Some((delim_start as usize, cp + 1));
+                                    _kv_opaque = ::core::option::Option::Some((delim_start as usize, cp + 1));
                                 }
                             }
                         );
@@ -1791,16 +1773,14 @@ macro_rules! parse_inline {
                     // key, `eq` and value stay in the current text.
                     if !_top_is_kv && fdepth < $maxn {
                         // Key: back-scan from `eq`, clamped to _kv_seg_start.
-                        let mut key_end = delim_start as usize;
-                        if $kv_allow {
-                            while key_end > _kv_seg_start && src[key_end - 1] == $sep {
-                                key_end -= 1;
-                            }
-                        }
+                        let key_end = $crate::engine::text_parser::standalone::key_value::trim_key_end(
+                            src, _kv_seg_start, delim_start, $sep, $kv_allow,
+                            false $(|| $kv_key_ws)?,
+                        );
                         let mut ks = key_end;
                         let mut key_floor = _kv_seg_start;
                         let mut key_is_opaque = false;
-                        if let Some((_os, _oe)) = _kv_opaque {
+                        if let ::core::option::Option::Some((_os, _oe)) = _kv_opaque {
                             if _oe == key_end && _os >= _kv_seg_start {
                                 ks = _os;
                                 key_is_opaque = true;
@@ -1860,26 +1840,8 @@ macro_rules! parse_inline {
             $(
                 if _fb == $kv_end {
                     let (_ks, _ke, _vs) = kv_pending[fdepth];
-                    $crate::parse_inline!(@choose $max_inline,
-                        {
-                            $crate::pastey::paste! {
-                                $state.[<push_ $kv_f>]($kv_ty {
-                                    $kv_kf: __span!(_ks, _ke),
-                                    $kv_vf: __span!(_vs, parse_end),
-                                });
-                            }
-                        },
-                        {
-                            if !over_limit!($max_inline, _ks, parse_end) {
-                                $crate::pastey::paste! {
-                                    $state.[<push_ $kv_f>]($kv_ty {
-                                        $kv_kf: __span!(_ks, _ke),
-                                        $kv_vf: __span!(_vs, parse_end),
-                                    });
-                                }
-                            }
-                        }
-                    );
+                    push_kv!($kv_f, $kv_ty, $kv_kf, $kv_vf,
+                        _ks, _ke, _vs, parse_end);
                     _matched_kv = true;
                 }
             )*
@@ -1934,6 +1896,17 @@ macro_rules! parse_inline {
     // the content of the line starting at `$ls` begins past them: each    //
     // marker byte of `$cs[..$cd]`, then one optional `sep`/`tab`.         //
     // ------------------------------------------------------------------ //
+    (@content_len [], $src:ident, $start:expr, $end:expr,
+        $eol:literal, $crlf:tt, $sep:literal, $tab:literal) => {
+        $end - $start
+    };
+    (@content_len [$markers:ident, $depth:expr], $src:ident, $start:expr, $end:expr,
+        $eol:literal, $crlf:tt, $sep:literal, $tab:literal) => {
+        $crate::engine::text_parser::standalone::cont::marked_content_len(
+            &$src[$start..$end], &[], &$markers[..$depth],
+            $crate::LineBreaks::new($eol, $crlf, &[]), $sep, $tab,
+        )
+    };
     (@cdepth []) => { 0usize };
     (@cdepth [$cs:ident, $cd:expr]) => { $cd };
     (@cskip [], $src:ident, $ls:ident, $end:expr, $sep:literal, $tab:literal) => {};
@@ -1962,7 +1935,7 @@ macro_rules! parse_inline {
     (@inhole [$cs:ident, $cd:expr], $src:ident, $p:expr, $start:expr, $end:expr,
      $eol:literal, $sep:literal, $tab:literal) => {{
         let _p: usize = $p;
-        let _lo = _p.saturating_sub(2 * $cd + 1).max($start);
+        let _lo = ::core::cmp::max(_p.saturating_sub(2 * $cd + 1), $start);
         let mut _j = _p;
         let mut _in = false;
         while _j > _lo {

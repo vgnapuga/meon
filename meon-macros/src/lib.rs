@@ -45,7 +45,7 @@ use crate::cursor::Cursor;
 use crate::error::{Error, Result};
 use crate::limits::{Limits, literal_u64};
 use crate::methods::build_content_methods;
-use crate::model::{CF, crate_path};
+use crate::model::{CF, append_ident, crate_path};
 use crate::normalize::canonicalize_inline;
 use crate::strip::{flatten_invisible, strip};
 
@@ -117,20 +117,28 @@ use crate::strip::{flatten_invisible, strip};
 /// | `offset`          | Default `u32`. Span offset type: `u8`, `u16`, `u32` or `u64`.|
 /// | `max_nest`        | Default `1`. Shared nesting cap of the inline stack and     |
 /// |                   | the block stack (`cont` / `fence`). At `1` nothing nests.   |
-/// | `max_inline_span` | Default absent. Longest emitted inline span, in bytes.      |
-/// | `max_line_span`   | Default absent. Longest emitted line span, in bytes.        |
-/// | `max_block_span`  | Default absent. Longest emitted block span, in bytes.       |
-/// | `max_input_bytes` | Default absent. Longest accepted source, in bytes.          |
+/// | `max_inline_span` | Default absent. Maximum inline content length, in bytes.      |
+/// | `max_line_span`   | Default absent. Maximum line content length, in bytes.        |
+/// | `max_block_span`  | Default absent. Maximum block content length, in bytes.       |
+/// | `max_input_bytes` | Default absent. Maximum length of the raw input, in bytes. |
 ///
-/// `offset` selects the type of every generated `Span` and the hard upper
-/// bound on the input. `u8`/`u16`/`u32` use that type for span offsets; `u64`
-/// uses `u64` spans with `usize` positions internally. The checked methods
-/// reject input longer than the selected type only when `max_input_bytes` is
-/// set; otherwise they read the prefix that fits.
+/// The span caps count content bytes with the matching rule's delimiters and
+/// skipped separators excluded. Reported spans can still include that syntax.
 ///
-/// The span caps are measured on the clean span — `end - start` of the
-/// stored `Span`, without delimiters. `0` and the selected offset type's
-/// maximum mean absent: no check is generated. A value above that maximum is
+/// `offset` selects the offset type used by generated spans, finders, the
+/// context map and the input length error. All scans read the prefix whose
+/// exclusive end fits in that type, including through `_unchecked`. The
+/// content's `source` field still borrows the entire input.
+///
+/// The inline cap for `chained` and `key_value` uses the sum of both content
+/// spans' lengths. `line_simple` has no content. Fences count the body between
+/// their opening and closing lines, including any line endings in the body.
+/// Continuation prefixes recognized by the parser are excluded from content
+/// length. Paragraphs and continuation blocks exclude their terminating line
+/// ending.
+///
+/// `0` and the selected offset type's maximum mean absent: no check is
+/// generated. A value above that maximum is
 /// a compile error. When a cap is absent, the corresponding checks and
 /// fallback code are not generated.
 ///
@@ -140,6 +148,9 @@ use crate::strip::{flatten_invisible, strip};
 /// selected maximum is a compile error. The check runs before any parser
 /// state or `Vec` is allocated.
 ///
+/// On 32-bit targets, the generated check truncates `u64` input limits
+/// above `usize::MAX`.
+///
 /// A span longer than its cap is not emitted:
 ///
 /// - an inline transparent span keeps its inner spans and its text;
@@ -147,8 +158,10 @@ use crate::strip::{flatten_invisible, strip};
 ///   reparsed;
 /// - a `chained` element is dropped and its interior is reparsed;
 /// - a `key_value` pair is dropped and is not reparsed;
-/// - a line or block item span goes to `blocks { fallback => ... }`;
-/// - an over-long fence is reparsed as paragraph runs and no longer opaque.
+/// - a line, block item, continuation block or fence span goes to
+///   `blocks { fallback => ... }`;
+/// - an over-limit fence body is also reparsed as paragraph runs;
+/// - a plain paragraph's block span is omitted but its inline scan still runs.
 ///
 /// A line of `sep` and `tab` bytes alone is as blank as an empty line: it
 /// ends a paragraph and closes the open blocks, outside a fence.
@@ -190,6 +203,7 @@ use crate::strip::{flatten_invisible, strip};
 ///         key_value: Type {
 ///             eq        = byte;
 ///             allow_sep = true | false;
+///             allow_key_whitespace = true; // optional, default false
 ///             end       = byte;
 ///             key   => key_field,
 ///             value => value_field,
@@ -199,6 +213,12 @@ use crate::strip::{flatten_invisible, strip};
 ///     fallback => field [div];    // plain-text runs → Vec<Span>
 /// }
 /// ```
+///
+/// `allow_sep = true` trims consecutive `sep` bytes before `eq` and skips
+/// consecutive `sep` bytes after it. `allow_key_whitespace = true` also trims
+/// space, tab, CR and LF immediately before `eq`, within the current key
+/// segment. The full parser can use an opaque span ending at that boundary
+/// as the key.
 ///
 /// ## `lines { ... }` section
 ///
@@ -280,7 +300,9 @@ use crate::strip::{flatten_invisible, strip};
 /// All macro calls emitted by the expansion are fully qualified via
 /// `proc_macro_crate::crate_name` so the generated code works correctly
 /// whether `define_parser!` is called inside `meon` itself or from a dependent
-/// crate.
+/// crate, including a renamed dependency. Each grammar has its own parser
+/// state and reparse helper. Metadata types, expressions, and byte patterns
+/// still resolve in the module that defines the grammar.
 #[proc_macro]
 pub fn define_parser(input: TokenStream) -> TokenStream {
     match expand(TS2::from(input)) {
@@ -324,6 +346,7 @@ fn expand(input: TS2) -> Result<TS2> {
     let body_g = c.next_group(Delimiter::Brace, "parser body")?;
     let content_name = Ident::new(&format!("{}Content", name), name.span());
     let parser_name = Ident::new(&format!("{}Parser", name), name.span());
+    let state_name = append_ident(&content_name, "State");
 
     let mut bc = Cursor::new(body_g.stream());
     let sep = bc.named_lit("sep")?;
@@ -475,9 +498,8 @@ fn expand(input: TS2) -> Result<TS2> {
     let pt_lines: Vec<_> = strip(lines_ts).into_iter().collect();
     let pt_blocks: Vec<_> = strip(blocks_ts).into_iter().collect();
 
-    // A reparse helper is emitted only when an inline cap is configured. It
-    // scans an oversized opaque construct's interior with the same grammar.
-    let reparse_helper = Ident::new(&format!("__meon_reparse_{}", name), name.span());
+    // An inline or block cap can require scanning the interior of an
+    // oversized opaque construct with the same grammar.
     let has_inline_limit = limits.max_inline_span.is_some() || limits.max_block_span.is_some();
     let reparse_fn = if let (Some(tx), true) = (&cf.inline_fallback, has_inline_limit) {
         let merge = cf
@@ -485,9 +507,9 @@ fn expand(input: TS2) -> Result<TS2> {
             .clone()
             .unwrap_or_else(|| Ident::new("false", PS::call_site()));
         quote! {
-            #[allow(dead_code, non_snake_case, clippy::too_many_arguments)]
-            fn #reparse_helper(
-                state: &mut ParseState,
+            #[allow(dead_code, clippy::too_many_arguments)]
+            fn __meon_reparse(
+                state: &mut #state_name,
                 src: &[u8],
                 start: usize,
                 end: usize,
@@ -501,7 +523,7 @@ fn expand(input: TS2) -> Result<TS2> {
                 }
                 if split {
                     let mut pos = start;
-                    let mut run_start: Option<usize> = None;
+                    let mut run_start = ::core::option::Option::None;
                     let trim_end = |s: usize, mut e: usize| -> usize {
                         if e > s && src[e - 1] == #eol {
                             e -= 1;
@@ -538,23 +560,23 @@ fn expand(input: TS2) -> Result<TS2> {
                             k += 1;
                         }
                         let blank = content == content_end
-                            || src[content..content_end]
-                                .iter()
-                                .all(|&b| b == #sep || b == #tab);
+                            || ::core::iter::Iterator::all(
+                                &mut src[content..content_end].iter(), |&b| b == #sep || b == #tab,
+                            );
                         if blank {
-                            if let Some(s) = run_start.take() {
-                                #reparse_helper(
+                            if let ::core::option::Option::Some(s) = run_start.take() {
+                                Self::__meon_reparse(
                                     state, src, s, trim_end(s, pos), _reparse_depth,
                                     cont_bytes, cd, false,
                                 );
                             }
                         } else if run_start.is_none() {
-                            run_start = Some(pos);
+                            run_start = ::core::option::Option::Some(pos);
                         }
                         pos = if line_end < end { line_end + 1 } else { end };
                     }
-                    if let Some(s) = run_start {
-                        #reparse_helper(
+                    if let ::core::option::Option::Some(s) = run_start {
+                        Self::__meon_reparse(
                             state, src, s, trim_end(s, end), _reparse_depth,
                             cont_bytes, cd, false,
                         );
@@ -576,7 +598,7 @@ fn expand(input: TS2) -> Result<TS2> {
                 #mc::parse_inline!(@off #off_tt,
                     state, src, start, end, #tx, #merge, #esc, #sep, #tab, #eol, #max_nest,
                     cont(cont_bytes, cd), crlf = #crlf, max_inline = #lim_inline,
-                    reparse = [ #reparse_helper ], depth = _reparse_depth ;
+                    reparse = [ #parser_name::__meon_reparse ], depth = _reparse_depth ;
                     #pt_inline_rules
                 );
             }
@@ -585,13 +607,13 @@ fn expand(input: TS2) -> Result<TS2> {
         TS2::new()
     };
     let reparse_tt = if has_inline_limit {
-        quote! { [ #reparse_helper ] }
+        quote! { [ #parser_name::__meon_reparse ] }
     } else {
         quote! { [] }
     };
 
     let dc = build_define_content(&content_name, &off_tt, &cf, &mc);
-    let cm = build_content_methods(&content_name, &off_tt, &cf, &sep, &eol, &tab, &esc);
+    let cm = build_content_methods(&content_name, &off_tt, &cf, &sep, &tab, &mc);
     let dsl = build_standalone_dsl(
         &sep,
         &eol,
@@ -609,7 +631,6 @@ fn expand(input: TS2) -> Result<TS2> {
 
     Ok(quote! {
         #dc
-        #reparse_fn
 
         #[allow(missing_docs)]
         pub struct #parser_name;
@@ -617,6 +638,7 @@ fn expand(input: TS2) -> Result<TS2> {
         #[allow(missing_docs)]
         impl #parser_name {
             #check_fn
+            #reparse_fn
 
             pub fn parse(
                 source: &[u8],
@@ -628,6 +650,7 @@ fn expand(input: TS2) -> Result<TS2> {
             pub fn parse_unchecked(source: &[u8]) -> #content_name<'_> {
                 #mc::parse_text!(
                     source;
+                    state = #state_name,
                     off = #off_tt,
                     sep = #sep, eol = #eol, tab = #tab, escape = #esc,
                     max_nest = #max_nest, crlf = #crlf,

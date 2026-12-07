@@ -1,4 +1,4 @@
-//! Back-end: emit the `define_content!` invocation and the standalone DSL that
+//! Back-end: emit the parser form of `define_content!` and the standalone DSL that
 //! drives `define_standalone_fns!`.
 
 use proc_macro2::{Ident, Literal, TokenStream as TS2};
@@ -6,7 +6,7 @@ use quote::quote;
 
 use crate::model::{CF, StandaloneRule};
 
-/// Emit the `<mc>::define_content!(Name { ... })` invocation describing every
+/// Emit the `<mc>::define_content!(@parser Name { ... })` invocation describing every
 /// field (with its type and capacity divisor) collected from the grammar.
 ///
 /// `mc` is the resolved crate path (`crate` when expanded inside `meon` itself,
@@ -34,7 +34,7 @@ pub(crate) fn build_define_content(name: &Ident, off: &TS2, cf: &CF, mc: &TS2) -
         .iter()
         .map(|(f, cap)| quote! { #f [ #cap ], });
     quote! {
-        #mc::define_content!(#name {
+        #mc::define_content!(@parser #name {
             offset = #off;
             inline        { #(#il)* }
             inline_simple { #(#is)* }
@@ -186,9 +186,9 @@ pub(crate) fn build_standalone_dsl(
                     => #field;
             }
         }
-        StandaloneRule::KeyValue { field, eq, end, allow_sep, ty, kf, vf } => {
+        StandaloneRule::KeyValue { field, eq, end, allow_sep, allow_key_whitespace, ty, kf, vf } => {
             let allow = if *allow_sep { quote!(true) } else { quote!(false) };
-            quote! { kv(#eq, #end, #allow, #ty, #kf, #vf) => #field; }
+            quote! { kv(#eq, #end, #allow, #ty, #kf, #vf, #allow_key_whitespace) => #field; }
         }
         StandaloneRule::LineMarker { field, byte, max, ty, var, body } => {
             let i = next(&mut line_rule);

@@ -37,7 +37,9 @@
 //! bounded-nesting depth cap (see [`meon::define_parser!`] for the mechanism).
 //! The three span caps — `max_inline_span`, `max_line_span` and
 //! `max_block_span` — are written as `0`, which the engine treats as absent:
-//! no span is dropped for its length.
+//! no span is dropped for its length. The grammar uses `u32` offsets and omits
+//! the input length check. The parser, context and finders scan at most the
+//! first `u32::MAX` bytes.
 //!
 //! Two independent rule families opt into `max_nest`:
 //!

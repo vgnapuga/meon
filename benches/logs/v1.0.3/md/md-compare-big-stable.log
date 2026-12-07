@@ -1,0 +1,126 @@
+   Compiling benches v0.0.0 (/home/onenull/projects/rust/meon/benches)
+    Finished `bench` profile [optimized + debuginfo] target(s) in 1.78s
+     Running benches/meon-md_compare.rs (target/release/deps/meon_md_compare-72e3a86dad1b71fb)
+
+┌─ corpus: plain
+│  size:        280.17 MiB  (293780000 bytes)
+│  elements:         2     (0.0 per KiB)
+│  span mem:      0.00 MiB  (~0.0% of input, 8 B/span lower bound)
+│
+│          headings:         0 √    thematic_breaks:         0 √         paragraphs:         1 √
+│       blockquotes:         0 √       fenced_codes:         0 √       bullet_items:         0 √
+│     ordered_items:         0 √              bolds:         0 √            italics:         0 √
+│      bold_italics:         0 √              codes:         0 √              links:         0 √
+│         autolinks:         0 √        hard_breaks:         0 √              texts:         1 √
+└─
+Benchmarking compare/plain/meon-md
+Benchmarking compare/plain/meon-md: Warming up for 3.0000 s
+Benchmarking compare/plain/meon-md: Collecting 20 samples in estimated 10.040 s (100 iterations)
+Benchmarking compare/plain/meon-md: Analyzing
+compare/plain/meon-md   time:   [99.017 ms 99.134 ms 99.250 ms]
+                        thrpt:  [2.7567 GiB/s 2.7599 GiB/s 2.7632 GiB/s]
+Benchmarking compare/plain/pulldown-cmark
+Benchmarking compare/plain/pulldown-cmark: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 10.4s, or reduce sample count to 10.
+Benchmarking compare/plain/pulldown-cmark: Collecting 20 samples in estimated 10.386 s (20 iterations)
+Benchmarking compare/plain/pulldown-cmark: Analyzing
+compare/plain/pulldown-cmark
+                        time:   [511.71 ms 512.57 ms 513.36 ms]
+                        thrpt:  [545.76 MiB/s 546.60 MiB/s 547.52 MiB/s]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) low mild
+Benchmarking compare/plain/comrak
+Benchmarking compare/plain/comrak: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 35.1s, or reduce sample count to 10.
+Benchmarking compare/plain/comrak: Collecting 20 samples in estimated 35.052 s (20 iterations)
+Benchmarking compare/plain/comrak: Analyzing
+compare/plain/comrak    time:   [1.7408 s 1.7446 s 1.7495 s]
+                        thrpt:  [160.14 MiB/s 160.59 MiB/s 160.95 MiB/s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+
+┌─ corpus: hot
+│  size:         79.21 MiB  (83060000 bytes)
+│  elements:   7000000     (86.3 per KiB)
+│  span mem:     53.41 MiB  (~67.4% of input, 8 B/span lower bound)
+│
+│          headings:    500000 √    thematic_breaks:         0 √         paragraphs:    500000 √
+│       blockquotes:         0 √       fenced_codes:         0 √       bullet_items:         0 √
+│     ordered_items:         0 √              bolds:    500000 √            italics:    500000 √
+│      bold_italics:         0 √              codes:    500000 √              links:    500000 √
+│         autolinks:    500000 √        hard_breaks:         0 √              texts:   3500000 √
+└─
+Benchmarking compare/hot/meon-md
+Benchmarking compare/hot/meon-md: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 16.7s, enable flat sampling, or reduce sample count to 10.
+Benchmarking compare/hot/meon-md: Collecting 20 samples in estimated 16.660 s (210 iterations)
+Benchmarking compare/hot/meon-md: Analyzing
+compare/hot/meon-md     time:   [79.408 ms 79.546 ms 79.649 ms]
+                        thrpt:  [994.52 MiB/s 995.80 MiB/s 997.53 MiB/s]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high severe
+Benchmarking compare/hot/pulldown-cmark
+Benchmarking compare/hot/pulldown-cmark: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 17.9s, or reduce sample count to 10.
+Benchmarking compare/hot/pulldown-cmark: Collecting 20 samples in estimated 17.923 s (20 iterations)
+Benchmarking compare/hot/pulldown-cmark: Analyzing
+compare/hot/pulldown-cmark
+                        time:   [882.78 ms 883.96 ms 885.16 ms]
+                        thrpt:  [89.489 MiB/s 89.611 MiB/s 89.730 MiB/s]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) low mild
+  1 (5.00%) high mild
+Benchmarking compare/hot/comrak
+Benchmarking compare/hot/comrak: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 49.4s, or reduce sample count to 10.
+Benchmarking compare/hot/comrak: Collecting 20 samples in estimated 49.448 s (20 iterations)
+Benchmarking compare/hot/comrak: Analyzing
+compare/hot/comrak      time:   [2.5246 s 2.5298 s 2.5349 s]
+                        thrpt:  [31.248 MiB/s 31.312 MiB/s 31.376 MiB/s]
+
+
+┌─ corpus: heavy
+│  size:        150.21 MiB  (157502000 bytes)
+│  elements:  14400000     (93.6 per KiB)
+│  span mem:    109.86 MiB  (~73.1% of input, 8 B/span lower bound)
+│
+│          headings:    200000 √    thematic_breaks:    200000 √         paragraphs:    400000 √
+│       blockquotes:    400000 √       fenced_codes:    400000 √       bullet_items:    600000 √
+│     ordered_items:    400000 √              bolds:   1200000 √            italics:   1200000 √
+│      bold_italics:    600000 √              codes:   1000000 √              links:    600000 √
+│         autolinks:    400000 √        hard_breaks:         0 √              texts:   6800000 √
+└─
+Benchmarking compare/heavy/meon-md
+Benchmarking compare/heavy/meon-md: Warming up for 3.0000 s
+Benchmarking compare/heavy/meon-md: Collecting 20 samples in estimated 11.355 s (60 iterations)
+Benchmarking compare/heavy/meon-md: Analyzing
+compare/heavy/meon-md   time:   [182.75 ms 182.91 ms 183.07 ms]
+                        thrpt:  [820.46 MiB/s 821.19 MiB/s 821.94 MiB/s]
+Benchmarking compare/heavy/pulldown-cmark
+Benchmarking compare/heavy/pulldown-cmark: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 44.1s, or reduce sample count to 10.
+Benchmarking compare/heavy/pulldown-cmark: Collecting 20 samples in estimated 44.123 s (20 iterations)
+Benchmarking compare/heavy/pulldown-cmark: Analyzing
+compare/heavy/pulldown-cmark
+                        time:   [2.1903 s 2.1923 s 2.1943 s]
+                        thrpt:  [68.453 MiB/s 68.515 MiB/s 68.578 MiB/s]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) low mild
+  1 (5.00%) high mild
+Benchmarking compare/heavy/comrak
+Benchmarking compare/heavy/comrak: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 10.0s. You may wish to increase target time to 110.3s, or reduce sample count to 10.
+Benchmarking compare/heavy/comrak: Collecting 20 samples in estimated 110.26 s (20 iterations)
+Benchmarking compare/heavy/comrak: Analyzing
+compare/heavy/comrak    time:   [5.6630 s 5.7502 s 5.8332 s]
+                        thrpt:  [25.750 MiB/s 26.122 MiB/s 26.524 MiB/s]
+
+
