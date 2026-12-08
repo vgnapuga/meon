@@ -4,6 +4,7 @@
 use proc_macro2::{Ident, Literal, TokenStream as TS2};
 use quote::quote;
 
+use crate::api::Api;
 use crate::model::{CF, StandaloneRule};
 
 /// Emit the `<mc>::define_content!(@parser Name { ... })` invocation describing every
@@ -60,8 +61,90 @@ pub(crate) fn build_standalone_dsl(
     lim_block: &TS2,
     check: &TS2,
     off: &TS2,
+    api: &Api,
     rules: &[StandaloneRule],
 ) -> TS2 {
+    let ctx_hdr = if api.context_finds {
+        build_context_header(rules)
+    } else {
+        TS2::new()
+    };
+    let Api {
+        context_finds,
+        unchecked,
+        ..
+    } = *api;
+    let opacity = |opaque: bool| -> TS2 {
+        if opaque {
+            quote!(opaque)
+        } else {
+            quote!(transparent)
+        }
+    };
+
+    // Line-family finders carry their rule's index within its section, the
+    // index `LineModel` reports for the rule that claims a line.
+    let (mut block_rule, mut line_rule) = (0usize, 0usize);
+    let next = |n: &mut usize| {
+        let i = Literal::usize_unsuffixed(*n);
+        *n += 1;
+        i
+    };
+    let items: Vec<TS2> = rules.iter().map(|rule| match rule {
+        StandaloneRule::SymmetricExact { field, byte, count, opaque, .. } => {
+            let o = opacity(*opaque);
+            quote! { symmetric_exact(#byte, #count, #o) => #field; }
+        }
+        StandaloneRule::AsymmetricExact { field, open, close, count, opaque, balanced, .. } => {
+            if !*opaque {
+                quote! { asymmetric_stack(#open, #close, #balanced) => #field; }
+            } else if *balanced {
+                quote! { asymmetric_balanced(#open, #close) => #field; }
+            } else {
+                quote! { asymmetric_exact(#open, #close, #count, opaque) => #field; }
+            }
+        }
+        StandaloneRule::Chained {
+            field, open1, close1, open2, close2, prefix, ty, pf, ff, sf, first_flags, second_flags, ..
+        } => {
+            let (tb, ub) = (first_flags.balanced, second_flags.balanced);
+            let tr = first_flags.parse_inside || second_flags.parse_inside;
+            quote! {
+                chained(#open1, #close1, #tb, #open2, #close2, #ub, #tr, #prefix, #ty, #pf, #ff, #sf)
+                    => #field;
+            }
+        }
+        StandaloneRule::KeyValue { field, eq, end, allow_sep, allow_key_whitespace, ty, kf, vf } => {
+            let allow = if *allow_sep { quote!(true) } else { quote!(false) };
+            quote! { kv(#eq, #end, #allow, #ty, #kf, #vf, #allow_key_whitespace) => #field; }
+        }
+        StandaloneRule::LineMarker { field, byte, max, ty, var, body } => {
+            let i = next(&mut line_rule);
+            quote! { line_marker(#byte, #max, #ty, #var, #i) { #body } => #field; }
+        }
+        StandaloneRule::LineUniform { field, pat, min, ty, var, body } => {
+            let i = next(&mut line_rule);
+            quote! { line_uniform((#pat), #min, #ty, #var, #i) { #body } => #field; }
+        }
+        StandaloneRule::Fence { field, pat, min, .. } =>
+            quote! { fence((#pat), #min) => #field; },
+        StandaloneRule::Cont { field, byte } =>
+            quote! { cont(#byte) => #field; },
+        StandaloneRule::BlockMarker { field, pat, ty, var, body } => {
+            let i = next(&mut block_rule);
+            quote! { block_marker((#pat), #ty, #var, #i) { #body } => #field; }
+        }
+        StandaloneRule::BlockNumbered { field, digits, ends, ty, num_var, kind_var, body } => {
+            let i = next(&mut block_rule);
+            quote! { block_numbered((#digits), (#ends), #ty, #num_var, #kind_var, #i) { #body } => #field; }
+        }
+    }).collect();
+    quote! { sep=#sep, eol=#eol, tab=#tab, escape=#esc, max_nest=#max_nest, crlf=#crlf,
+    max_inline=#lim_inline, max_line=#lim_line, max_block=#lim_block, check=#check, off=#off, api=(#context_finds, #unchecked);
+    #ctx_hdr #(#items)* }
+}
+
+fn build_context_header(rules: &[StandaloneRule]) -> TS2 {
     // The context spec: the capacity divisors of every fence and opaque
     // rule, the `parse_inside = false` symmetric/asymmetric rules, the
     // `chained` rules with both components `parse_inside = false`, and the
@@ -134,7 +217,7 @@ pub(crate) fn build_standalone_dsl(
             _ => {}
         }
     }
-    let ctx_hdr = quote! {
+    quote! {
         context {
             caps [ #(#ctx_caps),* ]
             sym [ #(#ctx_sym),* ]
@@ -144,74 +227,5 @@ pub(crate) fn build_standalone_dsl(
             block [ #(#ctx_block),* ]
             lines [ #(#ctx_lines),* ]
         }
-    };
-
-    let opacity = |opaque: bool| -> TS2 {
-        if opaque {
-            quote!(opaque)
-        } else {
-            quote!(transparent)
-        }
-    };
-
-    // Line-family finders carry their rule's index within its section, the
-    // index `LineModel` reports for the rule that claims a line.
-    let (mut block_rule, mut line_rule) = (0usize, 0usize);
-    let next = |n: &mut usize| {
-        let i = Literal::usize_unsuffixed(*n);
-        *n += 1;
-        i
-    };
-    let items: Vec<TS2> = rules.iter().map(|rule| match rule {
-        StandaloneRule::SymmetricExact { field, byte, count, opaque, .. } => {
-            let o = opacity(*opaque);
-            quote! { symmetric_exact(#byte, #count, #o) => #field; }
-        }
-        StandaloneRule::AsymmetricExact { field, open, close, count, opaque, balanced, .. } => {
-            if !*opaque {
-                quote! { asymmetric_stack(#open, #close, #balanced) => #field; }
-            } else if *balanced {
-                quote! { asymmetric_balanced(#open, #close) => #field; }
-            } else {
-                quote! { asymmetric_exact(#open, #close, #count, opaque) => #field; }
-            }
-        }
-        StandaloneRule::Chained {
-            field, open1, close1, open2, close2, prefix, ty, pf, ff, sf, first_flags, second_flags, ..
-        } => {
-            let (tb, ub) = (first_flags.balanced, second_flags.balanced);
-            let tr = first_flags.parse_inside || second_flags.parse_inside;
-            quote! {
-                chained(#open1, #close1, #tb, #open2, #close2, #ub, #tr, #prefix, #ty, #pf, #ff, #sf)
-                    => #field;
-            }
-        }
-        StandaloneRule::KeyValue { field, eq, end, allow_sep, allow_key_whitespace, ty, kf, vf } => {
-            let allow = if *allow_sep { quote!(true) } else { quote!(false) };
-            quote! { kv(#eq, #end, #allow, #ty, #kf, #vf, #allow_key_whitespace) => #field; }
-        }
-        StandaloneRule::LineMarker { field, byte, max, ty, var, body } => {
-            let i = next(&mut line_rule);
-            quote! { line_marker(#byte, #max, #ty, #var, #i) { #body } => #field; }
-        }
-        StandaloneRule::LineUniform { field, pat, min, ty, var, body } => {
-            let i = next(&mut line_rule);
-            quote! { line_uniform((#pat), #min, #ty, #var, #i) { #body } => #field; }
-        }
-        StandaloneRule::Fence { field, pat, min, .. } =>
-            quote! { fence((#pat), #min) => #field; },
-        StandaloneRule::Cont { field, byte } =>
-            quote! { cont(#byte) => #field; },
-        StandaloneRule::BlockMarker { field, pat, ty, var, body } => {
-            let i = next(&mut block_rule);
-            quote! { block_marker((#pat), #ty, #var, #i) { #body } => #field; }
-        }
-        StandaloneRule::BlockNumbered { field, digits, ends, ty, num_var, kind_var, body } => {
-            let i = next(&mut block_rule);
-            quote! { block_numbered((#digits), (#ends), #ty, #num_var, #kind_var, #i) { #body } => #field; }
-        }
-    }).collect();
-    quote! { sep=#sep, eol=#eol, tab=#tab, escape=#esc, max_nest=#max_nest, crlf=#crlf,
-    max_inline=#lim_inline, max_line=#lim_line, max_block=#lim_block, check=#check, off=#off;
-    #ctx_hdr #(#items)* }
+    }
 }

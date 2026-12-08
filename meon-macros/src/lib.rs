@@ -25,6 +25,7 @@
 //! located `compile_error!` instead of a proc-macro panic. Only [`define_parser`]
 //! lives here because `#[proc_macro]` entry points must reside in the crate root.
 
+mod api;
 mod codegen;
 mod collect;
 mod cursor;
@@ -39,6 +40,7 @@ use proc_macro::TokenStream;
 use proc_macro2::{Delimiter, Ident, Literal, Span as PS, TokenStream as TS2, TokenTree as TT};
 use quote::quote;
 
+use crate::api::Api;
 use crate::codegen::{build_define_content, build_standalone_dsl};
 use crate::collect::{collect_blocks, collect_inline, collect_lines};
 use crate::cursor::Cursor;
@@ -57,7 +59,7 @@ use crate::strip::{flatten_invisible, strip};
 ///
 /// - `<Name>Content<'a>` — the output struct with one `pub` field per grammar
 ///   rule, borrowing the source slice for its lifetime.
-/// - `<Name>Parser` — a unit struct with checked and unchecked methods:
+/// - `<Name>Parser` — a unit struct with the following methods by default:
 ///   - `parse(source: &[u8]) -> Result<<Name>Content<'_>, InputBytesTooLarge>`
 ///     — full single-pass parse;
 ///   - `parse_unchecked(source: &[u8]) -> <Name>Content<'_>` — the same
@@ -107,6 +109,22 @@ use crate::strip::{flatten_invisible, strip};
 /// `max_nest` is also accepted in the header for existing grammars, but
 /// `limits` is the current home for it. When both are present they must
 /// agree.
+///
+/// ## `api { ... }` section
+///
+/// Optional. Each setting takes `true` or `false`. Separate settings with
+/// `,` or `;`.
+///
+/// - `generate_finds` controls `find_*`. It defaults to `true`.
+/// - `generate_context_finds` controls `context` and `find_context_*`.
+///   It defaults to the value of `generate_finds`. Setting it to `true`
+///   requires `generate_finds = true`.
+/// - `generate_unchecked` controls all `_unchecked` variants, including
+///   `parse_unchecked`. It defaults to `true`.
+///
+/// Disabled methods are omitted from the expansion. `parse` and the
+/// content accessors are always generated.
+///
 ///
 /// ## `limits { ... }` section
 ///
@@ -396,6 +414,7 @@ fn expand(input: TS2) -> Result<TS2> {
     let mut blocks_ts = TS2::new();
     let mut limits = Limits::default();
     let mut limits_seen = false;
+    let mut api = None;
 
     loop {
         match bc.peek_str().as_deref() {
@@ -407,6 +426,15 @@ fn expand(input: TS2) -> Result<TS2> {
                 bc.advance();
                 limits = Limits::parse(bc.next_group(Delimiter::Brace, "limits")?.stream())?;
                 limits_seen = true;
+            }
+            Some("api") => {
+                if api.is_some() {
+                    return Err(Error::new(bc.span(), "`api` is set twice"));
+                }
+                bc.advance();
+                api = Some(Api::parse(
+                    bc.next_group(Delimiter::Brace, "api")?.stream(),
+                )?);
             }
             Some("inline") => {
                 bc.advance();
@@ -614,20 +642,56 @@ fn expand(input: TS2) -> Result<TS2> {
 
     let dc = build_define_content(&content_name, &off_tt, &cf, &mc);
     let cm = build_content_methods(&content_name, &off_tt, &cf, &sep, &tab, &mc);
-    let dsl = build_standalone_dsl(
-        &sep,
-        &eol,
-        &tab,
-        &esc,
-        &max_nest,
-        &crlf,
-        &lim_inline,
-        &lim_line,
-        &lim_block,
-        &check_tt,
-        &off_tt,
-        &cf.standalone,
-    );
+    let api = api.unwrap_or_default();
+    let standalone = if api.finds {
+        let dsl = build_standalone_dsl(
+            &sep,
+            &eol,
+            &tab,
+            &esc,
+            &max_nest,
+            &crlf,
+            &lim_inline,
+            &lim_line,
+            &lim_block,
+            &check_tt,
+            &off_tt,
+            &api,
+            &cf.standalone,
+        );
+        quote! { #mc::define_standalone_fns! { #dsl } }
+    } else {
+        TS2::new()
+    };
+
+    let parse_body = quote! {
+        #mc::parse_text!(
+            source;
+            state = #state_name,
+            off = #off_tt,
+            sep = #sep, eol = #eol, tab = #tab, escape = #esc,
+            max_nest = #max_nest, crlf = #crlf,
+            max_inline_span = #lim_inline,
+            max_line_span = #lim_line,
+            max_block_span = #lim_block,
+            reparse = #reparse_tt;
+            inline { #(#pt_inline)* }
+            lines  { #(#pt_lines)* }
+            blocks { #(#pt_blocks)* }
+        )
+    };
+    let (checked_parse, unchecked_parse) = if api.unchecked {
+        (
+            quote! { Self::parse_unchecked(source) },
+            quote! {
+                pub fn parse_unchecked(source: &[u8]) -> #content_name<'_> {
+                    #parse_body
+                }
+            },
+        )
+    } else {
+        (parse_body, TS2::new())
+    };
 
     Ok(quote! {
         #dc
@@ -644,27 +708,11 @@ fn expand(input: TS2) -> Result<TS2> {
                 source: &[u8],
             ) -> ::core::result::Result<#content_name<'_>, #mc::InputBytesTooLarge<#off_tt>> {
                 #check_call
-                ::core::result::Result::Ok(Self::parse_unchecked(source))
+                ::core::result::Result::Ok(#checked_parse)
             }
 
-            pub fn parse_unchecked(source: &[u8]) -> #content_name<'_> {
-                #mc::parse_text!(
-                    source;
-                    state = #state_name,
-                    off = #off_tt,
-                    sep = #sep, eol = #eol, tab = #tab, escape = #esc,
-                    max_nest = #max_nest, crlf = #crlf,
-                    max_inline_span = #lim_inline,
-                    max_line_span = #lim_line,
-                    max_block_span = #lim_block,
-                    reparse = #reparse_tt;
-                    inline { #(#pt_inline)* }
-                    lines  { #(#pt_lines)* }
-                    blocks { #(#pt_blocks)* }
-                )
-            }
-
-            #mc::define_standalone_fns! { #dsl }
+            #unchecked_parse
+            #standalone
         }
 
         #cm
