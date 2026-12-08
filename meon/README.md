@@ -59,7 +59,7 @@ assert_eq!(content.texts.len(), 1);
 
 - `NameContent<'a>` — the output struct. Every grammar rule produces one `pub`
   field. All fields borrow from the original source slice.
-- `NameParser` — a unit struct with checked and unchecked methods:
+- `NameParser` — a unit struct with the following methods by default:
   - `parse(source: &[u8]) -> Result<NameContent<'_>, InputBytesTooLarge>` —
     full parse with linear search work per fixed grammar.
   - `parse_unchecked(source: &[u8]) -> NameContent<'_>` — the same parse
@@ -81,10 +81,10 @@ assert_eq!(content.texts.len(), 1);
   `_raw` is generated only for fields backed by a standalone rule; fallback
   and `hard_break` fields get `_clean` only.
 
-Spans are byte offsets; their type defaults to `u32` and is selected by
-`limits { offset = ...; }`. Set `max_input_bytes = 0` (or the offset type's
-maximum) to reject input that does not fit; leave it unset or write
-`max_input_bytes = _` to parse only the prefix that fits.
+Spans are byte offsets. Their type defaults to `u32` and is selected by
+`limits { offset = ...; }`. The checked methods can enforce
+`max_input_bytes` on the original input. All scans are bounded by the
+selected offset type.
 
 ## Grammar syntax
 
@@ -118,6 +118,29 @@ Four context bytes are required and apply to every rule. `crlf` is optional.
 | `escape` | Escape prefix that suppresses the next byte                    |
 | `crlf`   | Optional. Recognise CR before `eol` as a line-ending byte; default `false`. |
 
+### `api { ... }`
+
+Optional. Settings may be written in any order and separated by `,` or `;`.
+For example, to keep checked standalone finders and omit context and unchecked
+methods:
+
+```text
+api {
+    generate_context_finds = false,
+    generate_unchecked = false,
+}
+```
+
+| Key | Generated methods | Default |
+|-----|-------------------|---------|
+| `generate_finds` | `find_*` | `true` |
+| `generate_context_finds` | `context` and `find_context_*` | The value of `generate_finds` |
+| `generate_unchecked` | The `_unchecked` variants of enabled methods, including `parse_unchecked` | `true` |
+
+A setting of `false` omits those methods. Setting
+`generate_context_finds = true` together with `generate_finds = false` is a
+compile error. The macro always generates `parse` and the content accessors.
+
 ### `limits { ... }`
 
 Optional. Settings may be written in any order; `;` and `,` are optional.
@@ -127,32 +150,56 @@ Optional. Settings may be written in any order; `;` and `,` are optional.
 | `offset`          | Default `u32`. Span offset type: `u8`, `u16`, `u32` or `u64`. |
 | `max_nest`        | Default `1`. Shared nesting cap of the inline stack and the  |
 |                   | block stack (`cont` / `fence`). At `1` nothing nests.        |
-| `max_inline_span` | Default absent. Longest emitted inline span, in bytes.       |
-| `max_line_span`   | Default absent. Longest emitted line span, in bytes.         |
-| `max_block_span`  | Default absent. Longest emitted block span, in bytes.        |
-| `max_input_bytes` | Default absent. Longest accepted source, in bytes.           |
+| `max_inline_span` | Default absent. Maximum inline content length, in bytes.       |
+| `max_line_span`   | Default absent. Maximum line content length, in bytes.         |
+| `max_block_span`  | Default absent. Maximum block content length, in bytes.        |
+| `max_input_bytes` | Default absent. Maximum raw input length, in bytes.           |
 
-`offset` selects the type of every generated `Span` and the hard upper bound
-on the input. `u8`/`u16`/`u32` use that type for span offsets; `u64` uses
-`u64` spans with `usize` positions internally. The checked methods reject
-input longer than the selected type only when `max_input_bytes` is set;
-otherwise the parser reads only the prefix that fits.
+`offset` selects the type used by generated spans, finders, the context map
+and `InputBytesTooLarge`. The parser, finders and context scans read only
+the prefix whose exclusive end fits in that type, including through
+`_unchecked`. The returned content's `source` still borrows the entire input.
+For example, with `offset = u8` a scan can read the first 255 bytes. A checked
+method with `max_input_bytes = 0` returns an error on an input of 256 bytes.
 
-The span caps are measured on the clean span — `end - start` of the stored
-`Span`, without delimiters. `0` and the offset type's maximum mean absent:
-no check and no fallback code is generated for that cap. A value above the
-offset maximum is a compile error.
+The three span caps count content bytes. Emitted spans can still cover
+delimiters:
 
-`max_input_bytes` is different: `0` and the offset type's maximum mean that
-maximum. `_` or an absent key means no check, and the parser reads only the
-prefix that fits. A value above the offset maximum is a compile error. The
-check runs before any parser state or `Vec` is allocated.
+- `max_inline_span` counts the content inside an inline match. For
+  `chained`, add the text and URL lengths, excluding the prefix and all
+  four delimiters. For `key_value`, add the key and value lengths,
+  excluding the pair's separators and skipped padding. Syntax inside
+  either component still belongs to that component's span.
+- `max_line_span` counts the content after a line marker and its separator.
+  `line_simple` consists entirely of markers and separators, so its content
+  length is zero.
+- `max_block_span` counts a block item's content, a fence body, a
+  continuation block's content or a plain paragraph's content. A fence
+  excludes both fence lines, including any opener info string. Its body
+  keeps its line endings. Continuation prefixes recognized by the parser
+  are excluded from the length. A continuation block or paragraph also
+  excludes its terminating line ending.
 
-When a span exceeds its cap it is not emitted: a transparent inline element
-keeps its inner spans and text; an opaque inline element and a `chained`
-element are reparsed inside; a `key_value` pair is dropped without reparse;
-a line or block item span goes to `blocks { fallback => ... }`; an over-long
-fence is reparsed as paragraph runs.
+`0` and the offset type's maximum disable a span cap. A value above the
+offset maximum is a compile error. When content exceeds an active cap:
+
+- A transparent inline match keeps its inner elements and text. An opaque
+  inline match or `chained` is reparsed inside. A `key_value` pair is dropped.
+- An over-limit line rule, block item, continuation block or fence falls
+  back to `blocks { fallback => ... }`. The parser also reparses the body
+  of an over-limit fence as paragraph runs.
+- An over-limit plain paragraph emits no block span. Its inline scan still
+  runs. Inline fallback text has no span cap.
+
+`max_input_bytes` counts the entire source, including delimiters and line
+endings. `0` and the offset type's maximum set that maximum for the input
+check, and `_` or an absent key omit the check. A value above the offset
+maximum is a compile error. Checked methods apply the check before
+allocating parser state or constructing any iterators.
+
+On 32-bit targets, the generated input check truncates a `u64` limit
+above `usize::MAX`. Leave `max_input_bytes` unset or choose an explicit
+limit representable as `usize` on those targets.
 
 The optional `crlf` setting defaults to `false`. With `crlf = true`, only a
 CR immediately followed by an actual `eol` is part of the line ending. A bare CR, including at EOF, remains content.
@@ -295,8 +342,9 @@ Matches the pattern `[prefix]open1...close1 open2...close2`.
 on_trigger(b'=') {
     key_value: KeyValue {
         eq        = b'=';
-        allow_sep = true;   // skip one separator after eq; trim key padding
-        end       = b'\n';  // value terminates here (or at eol)
+        allow_sep = true;   // trim sep bytes on both sides of eq
+        allow_key_whitespace = true; // optional, default false
+        end       = b'\n';
         key   => key,
         value => value,
     } => key_values [20]
@@ -311,9 +359,15 @@ on_trigger(b'=') {
   pair is emitted only when its value actually closes — at `end`, at the
   close of the container the value lives in, or at the run's end — so `Vec<T>`
   stays in value-close order.
-- With `allow_sep = true`, one immediate `sep` or `tab` after `eq` is
-  skipped; further bytes remain in the value. If `sep` is also `end`, initial
-  separator padding does not end the value before its first nonseparator.
+- `allow_sep = true` trims a run of `sep` bytes before `eq` and skips a
+  run of `sep` bytes after it. If `sep` is also `end`, skipped value padding
+  cannot end the value.
+- `allow_key_whitespace = true` also trims ASCII space, tab, CR and LF
+  before `eq`, within the current key segment. After `eq`, only
+  `allow_sep` controls padding. In the full parse, a quoted or otherwise
+  opaque key ending at the trimmed boundary keeps its delimiters. The
+  standalone finder reads the key as a word because it scans the pair
+  rule in isolation.
 - A refused open when the shared stack is full remains literal text.
 - The output type `T` must be defined with fields named after the `=> key` /
   `=> value` identifiers. Field type: `Vec<T>`.
@@ -402,9 +456,10 @@ Field type: `Vec<Span>`.
 
 Opens with at least N consecutive copies of one byte accepted by `pattern`,
 with no further copy of that byte in the info string. It closes with the
-same byte and at least the opening count, followed only by `sep` or `tab`. The entire
-range (open fence through close fence) is one `Span`. **Inline scanning is
-suppressed while a fence is active.**
+same byte and at least the opening count, followed only by `sep` or `tab`.
+The raw span covers the opening through the closing line. A fence left
+open ends at EOF or when an enclosing continuation frame ends. A fence
+within its cap suppresses inline scanning in its body.
 
 ```
 fence(b'`', min = 3) => fenced_codes [400];
@@ -412,11 +467,11 @@ fence(b'`', min = 3) => fenced_codes [400];
 
 ##### `cont(byte) => field [div]`
 
-Groups consecutive lines that start with `byte` into a single `Span`. Closes
-when a line does not start with `byte`. With `max_nest > 1`, a `cont` may
-self-nest — `> > text` opens two distinct, correctly-bounded spans, since the
-marker is checked positionally on each peel and another `cont` rule may open
-right after it on the same line.
+Groups consecutive lines whose prefix includes the frame's `byte` and
+one optional separator (`sep` or `tab`). A missing marker closes the frame and
+its nested blocks at that line's start. With `max_nest > 1`, another `cont`
+rule can open after the current prefix. For example, `> > text` opens two
+distinct frames.
 
 ```
 cont(b'>') => blockquotes [200];
@@ -525,8 +580,7 @@ finders only. The context map itself includes fences, opaque
 symmetric/asymmetric rules and `chained` rules with both components opaque:
 
 ```rust
-// One streaming pass builds the opaque-region map (fences plus every
-// parse_inside = false rule), shared by all context-aware finders.
+// Build the opaque-region map once and share it across context-aware finders.
 let ctx = MyParser::context(source).unwrap();
 for span in MyParser::find_context_italics(source, &ctx).unwrap() {
     // candidates inside fences, code spans, etc. are skipped

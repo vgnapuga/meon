@@ -7,6 +7,29 @@ This repository is a Cargo workspace of independently published crates —
 `meon`, `meon-macros`, `meon-md`, and `meon-json` — each versioned on its own;
 every entry below is labelled with the crate(s) it applies to.
 
+## [1.1.0] - 2026-12-08
+
+### Added
+
+- **`meon`, `meon-macros`** — optional `api { ... }` section in
+  `define_parser!` controls which parser methods are generated.
+  `generate_finds` controls standalone `find_<field>` methods.
+  `generate_context_finds` controls `context` and `find_context_<field>`.
+  `generate_unchecked` controls the `_unchecked` variants of enabled methods,
+  including `parse_unchecked`.
+- **`meon`, `meon-macros`** — `generate_finds` and `generate_unchecked`
+  default to `true`. An omitted `generate_context_finds` follows
+  `generate_finds`. Explicitly enabling context finders while disabling
+  standalone finders is a compile error. Disabled methods are omitted during
+  macro expansion. The macro always generates `parse` and content accessors.
+
+### Testing
+
+- **`meon`, `meon-macros`** — regression coverage checks that disabled
+  methods are absent at compile time, incompatible settings are rejected,
+  and enabled methods retain input and span limits and the selected offset
+  type.
+
 ## [1.0.3] - 2026-12-07
 
 ### Added
