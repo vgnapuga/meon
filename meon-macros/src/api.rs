@@ -73,7 +73,7 @@ impl Api {
             }
         }
 
-        let finds = finds.map_or(true, |(value, _)| value);
+        let finds = finds.is_none_or(|(value, _)| value);
         if let Some((true, span)) = context_finds.filter(|_| !finds) {
             return Err(Error::new(
                 span,
@@ -83,7 +83,7 @@ impl Api {
         Ok(Self {
             finds,
             context_finds: context_finds.map_or(finds, |(value, _)| value),
-            unchecked: unchecked.map_or(true, |(value, _)| value),
+            unchecked: unchecked.is_none_or(|(value, _)| value),
         })
     }
 }
