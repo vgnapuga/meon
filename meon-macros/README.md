@@ -80,6 +80,15 @@ the check. All scans, including those started by `_unchecked` methods,
 read at most the prefix addressable by the offset type. Values above the
 offset type's maximum are rejected when compiling the grammar.
 
+The optional `api { ... }` section controls method generation.
+`generate_finds` enables standalone `find_*` methods and defaults to `true`.
+`generate_context_finds` enables `context` and `find_context_*`, defaults to
+the value of `generate_finds`, and requires it to be `true` when explicitly
+enabled. `generate_unchecked` defaults to `true` and enables the `_unchecked`
+variants of enabled methods, including `parse_unchecked`. Setting a flag to
+`false` omits the corresponding methods. The macro always generates `parse`
+and the content accessors.
+
 ---
 
 ## What `define_parser!` generates
@@ -89,7 +98,7 @@ Given `define_parser!(Name { ... })`, the macro expands into:
 **`NameContent<'a>`** — the output struct. One `pub` field per grammar rule,
 all borrowing from the original source slice via byte-offset spans whose type defaults to `u32`.
 
-**`NameParser`** — a unit struct with checked and unchecked methods:
+**`NameParser`** — a unit struct with the following methods by default:
 - `parse(source: &[u8]) -> Result<NameContent<'_>, InputBytesTooLarge>` — full
   parse with linear search work per fixed grammar.
 - `parse_unchecked(source: &[u8]) -> NameContent<'_>` — the same parse without
