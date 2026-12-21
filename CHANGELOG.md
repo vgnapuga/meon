@@ -7,6 +7,12 @@ This repository is a Cargo workspace of independently published crates —
 `meon`, `meon-macros`, `meon-md`, and `meon-json` — each versioned on its own;
 every entry below is labelled with the crate(s) it applies to.
 
+## [1.1.1] - 2026-12-21
+
+### Fixed
+
+- Hard pin `meon-macros` version for `meon`
+
 ## [1.1.0] - 2026-12-08
 
 ### Added
